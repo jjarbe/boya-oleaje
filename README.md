@@ -8,10 +8,12 @@ El contexto completo y las reglas de trabajo están en [CLAUDE.md](CLAUDE.md).
 
 ## Inicio rápido (Linux)
 
+Abrir en VS Code con `boya-oleaje.code-workspace` para que PlatformIO reconozca los dos firmwares.
+
 ```bash
 # 1. App sin hardware
 cd app
-python3 -m venv .venv && . .venv/bin/activate
+python3.13 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest                 # deben pasar todas
 python -m boya_app --simulado    # abrir http://localhost:8080 (o http://IP-del-PC:8080 en el celular)

@@ -71,6 +71,7 @@ La asignación de pines está en los `config.h` y es **[PROPUESTA][VERIFICAR]**:
 ## Estructura del repositorio
 
 ```
+boya-oleaje.code-workspace    abrir con esto en VS Code: cada firmware es una carpeta y PlatformIO los reconoce
 comun/protocolo/protocolo.h   paquetes NRF24 (boya ⇄ estación); fuente única de verdad
 firmware_boya/                PlatformIO; include/config.h, src/main.cpp, src/imu_mpu9250.*
 firmware_estacion/            PlatformIO; include/config.h, src/main.cpp
@@ -82,15 +83,15 @@ docs/                         protocolo.md, arquitectura.md
 
 - PlatformIO: `espressif32 @ 6.12.0`, que trae Arduino-ESP32 2.0.17. Se eligió por estabilidad, no la 9.x con Arduino 4.0.
 - Bibliotecas C++: `nrf24/RF24 @ 1.6.2` y `makuna/RTC @ 2.5.0`. Nada más. El driver de la IMU es propio (`imu_mpu9250.*`); servo, buzzer y OTA usan lo que trae el núcleo (LEDC, ArduinoOTA).
-- Python: `app/requirements.txt` (NiceGUI 4.1.0, NumPy 2.5.5, SciPy 1.18.1, ahrs 0.4.0, pyserial 3.5, requests 2.34.2, pytest 9.2.0). Probado con Python 3.13 y 3.12.3 (Linux, 2026-12-11).
+- Python: `app/requirements.txt` (NiceGUI 4.1.0, NumPy 2.5.5, SciPy 1.18.1, ahrs 0.4.0, pyserial 3.5, requests 2.34.2, pytest 9.2.0). **Python 3.13** (en Linux Mint 22 viene del PPA deadsnakes: `sudo apt install python3.13 python3.13-venv`). Probado con 3.13.18 y 3.12.3 (2026-12-11).
 
 ## Comandos (Linux)
 
 ```bash
 # App
-cd app && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+cd app && python3.13 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de ThingSpeak
-python -m boya_app --simulado            # sin hardware
+python -m boya_app --simulado            # sin hardware; secciones directas: /?seccion=rafagas|estacion|boya|registro
 python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
 python -m pytest                         # 17 pruebas
 
@@ -142,6 +143,7 @@ Supuestos e incertidumbres:
 
 - **Probado aquí:** procesamiento con oleaje sintético (8 direcciones, cadena completa desde cuentas crudas con la boya girada, declinación); protocolo; app de punta a punta con el simulador, incluida la interfaz (simulación de usuario de NiceGUI). 17 pruebas pasan.
 - **Compilado (2026-12-11, Linux):** los dos firmwares con `pio run`, sin errores ni advertencias de `-Wall` y sin cambiar el código. Boya: RAM 15,4 %, flash 69,8 % de la partición de 1,25 MB (deja espacio para OTA). Estación: RAM 6,6 %, flash 21,9 %.
+- **Interfaz (2026-12-11):** menú lateral, tarjetas de Hm0/Tp/θ/nivel, modo claro/oscuro/automático, deslizadores y desplegables, en español. Revisada con capturas en escritorio y celular.
 - **Sin probar con hardware:** todo lo físico (pines, WHO_AM_I real, NRF24, microSD, DS1302, servo, buzzer, OTA).
 
 ## Próximos pasos (una etiqueta de git por hito)
