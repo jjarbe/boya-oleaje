@@ -15,3 +15,6 @@ __pycache__/
 app/config.toml
 app/datos/*
 !app/datos/.gitkeep
+
+# Archivos temporales del driver NTFS (ntfs-3g)
+.fuse_hidden*
