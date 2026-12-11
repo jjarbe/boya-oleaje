@@ -1,0 +1,22 @@
+{
+  // Abrir con: Archivo > Abrir espacio de trabajo desde archivo… (o: code boya-oleaje.code-workspace)
+  // Cada firmware es una carpeta aparte para que PlatformIO lo reconozca como proyecto.
+  "folders": [
+    { "name": "boya-oleaje", "path": "." },
+    { "name": "firmware_boya", "path": "firmware_boya" },
+    { "name": "firmware_estacion", "path": "firmware_estacion" },
+    { "name": "app", "path": "app" }
+  ],
+  "settings": {
+    "python.defaultInterpreterPath": "${workspaceFolder:app}/.venv/bin/python",
+    "python.testing.pytestEnabled": true,
+    "files.encoding": "utf8"
+  },
+  "extensions": {
+    "recommendations": [
+      "platformio.platformio-ide",
+      "ms-python.python",
+      "anthropic.claude-code"
+    ]
+  }
+}
