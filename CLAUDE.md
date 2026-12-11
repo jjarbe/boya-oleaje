@@ -82,7 +82,7 @@ docs/                         protocolo.md, arquitectura.md
 
 - PlatformIO: `espressif32 @ 6.12.0`, que trae Arduino-ESP32 2.0.17. Se eligió por estabilidad, no la 9.x con Arduino 4.0.
 - Bibliotecas C++: `nrf24/RF24 @ 1.6.2` y `makuna/RTC @ 2.5.0`. Nada más. El driver de la IMU es propio (`imu_mpu9250.*`); servo, buzzer y OTA usan lo que trae el núcleo (LEDC, ArduinoOTA).
-- Python: `app/requirements.txt` (NiceGUI 4.1.0, NumPy 2.5.5, SciPy 1.18.1, ahrs 0.4.0, pyserial 3.5, requests 2.34.2, pytest 9.2.0). Probado con Python 3.13.
+- Python: `app/requirements.txt` (NiceGUI 4.1.0, NumPy 2.5.5, SciPy 1.18.1, ahrs 0.4.0, pyserial 3.5, requests 2.34.2, pytest 9.2.0). Probado con Python 3.13 y 3.12.3 (Linux, 2026-12-11).
 
 ## Comandos (Linux)
 
@@ -99,6 +99,11 @@ pio run                      # compilar
 pio run -t upload            # cargar por USB
 pio device monitor           # ver el puerto serie
 pio run -e ota -t upload     # boya por WiFi (conectado a la red BOYA-01)
+
+# Si pio run falla con "No module named 'intelhex'" (esptool 4.9 de espressif32 6.12.0):
+~/.platformio/penv/bin/python -m pip install intelhex
+
+# Si el repositorio está en un disco NTFS: git config core.fileMode false
 
 # Permiso para el puerto serie (una sola vez; cerrar sesión después)
 sudo usermod -aG dialout $USER
@@ -136,7 +141,7 @@ Supuestos e incertidumbres:
 ## Estado actual (v0.1.0)
 
 - **Probado aquí:** procesamiento con oleaje sintético (8 direcciones, cadena completa desde cuentas crudas con la boya girada, declinación); protocolo; app de punta a punta con el simulador, incluida la interfaz (simulación de usuario de NiceGUI). 17 pruebas pasan.
-- **Sin probar:** **ningún firmware se ha compilado todavía.** El entorno donde se escribió no tenía acceso al registro de PlatformIO. **Primera tarea en Linux: `pio run` en los dos firmwares y corregir lo que salga.**
+- **Compilado (2026-12-11, Linux):** los dos firmwares con `pio run`, sin errores ni advertencias de `-Wall` y sin cambiar el código. Boya: RAM 15,4 %, flash 69,8 % de la partición de 1,25 MB (deja espacio para OTA). Estación: RAM 6,6 %, flash 21,9 %.
 - **Sin probar con hardware:** todo lo físico (pines, WHO_AM_I real, NRF24, microSD, DS1302, servo, buzzer, OTA).
 
 ## Próximos pasos (una etiqueta de git por hito)
