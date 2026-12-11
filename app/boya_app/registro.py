@@ -1,0 +1,69 @@
+"""Guardar y leer ráfagas en CSV. Mismo formato que los archivos de la microSD."""
+
+from __future__ import annotations
+
+import csv
+import time
+from pathlib import Path
+
+import numpy as np
+
+COLUMNAS = ["t_ms", "ax", "ay", "az", "gx", "gy", "gz", "mx", "my", "mz"]
+
+
+def guardar_rafaga(carpeta: Path, numero: int, fs: int, datos: np.ndarray, extra: str = "") -> Path:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / f"PC_R{numero:05d}_{time.strftime('%Y%m%d_%H%M%S')}.csv"
+    with ruta.open("w", newline="") as f:
+        f.write(f"# origen=pc,fs_hz={fs},rafaga={numero}{',' + extra if extra else ''}\n")
+        w = csv.writer(f)
+        w.writerow(COLUMNAS)
+        w.writerows(datos.astype(int).tolist())
+    return ruta
+
+
+def leer_rafaga(ruta: Path) -> tuple[dict, np.ndarray]:
+    """Lee un CSV de ráfaga (del PC o de la microSD). Devuelve (metadatos, datos N x 10)."""
+    meta: dict = {}
+    filas = []
+    with Path(ruta).open() as f:
+        for linea in f:
+            linea = linea.strip()
+            if not linea:
+                continue
+            if linea.startswith("#"):
+                for par in linea[1:].split(","):
+                    if "=" in par:
+                        k, v = par.split("=", 1)
+                        meta[k.strip()] = v.strip()
+                continue
+            if linea.startswith("t_ms"):
+                continue
+            filas.append([float(x) for x in linea.split(",")])
+    return meta, np.array(filas)
+
+
+def a_rejilla_uniforme(datos: np.ndarray, fs: float) -> tuple[np.ndarray, float]:
+    """Interpola los canales a una rejilla uniforme de fs Hz usando t_ms.
+
+    Devuelve (datos N x 9 sin la columna de tiempo, fracción de muestras faltantes).
+    """
+    t = datos[:, 0] / 1000.0
+    orden = np.argsort(t)
+    t, x = t[orden], datos[orden, 1:]
+    t_u = np.arange(t[0], t[-1], 1.0 / fs)
+    esperadas = len(t_u)
+    faltantes = max(0.0, 1.0 - len(t) / max(esperadas, 1))
+    salida = np.column_stack([np.interp(t_u, t, x[:, i]) for i in range(x.shape[1])])
+    return salida, faltantes
+
+
+def anotar_resultado(carpeta: Path, fila: dict) -> None:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / "resultados.csv"
+    nuevo = not ruta.exists()
+    with ruta.open("a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(fila))
+        if nuevo:
+            w.writeheader()
+        w.writerow(fila)

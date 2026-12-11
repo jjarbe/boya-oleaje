@@ -1,0 +1,250 @@
+"""Núcleo de la app: enlace serie, ráfagas, procesamiento, alerta y nube.
+
+Independiente de la interfaz: la UI (ui.py) solo lee su estado y llama métodos.
+"""
+
+from __future__ import annotations
+
+import collections
+import logging
+import math
+import threading
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from . import protocolo as p
+from .config import Config
+from .nube import ThingSpeak
+from .procesamiento import ResultadoOleaje, procesar_rafaga
+from .registro import a_rejilla_uniforme, anotar_resultado, guardar_rafaga, leer_rafaga
+
+log = logging.getLogger(__name__)
+
+MAX_FALTANTES = 0.10  # más de 10 % de muestras perdidas: resultado no confiable
+
+
+def nivel_alerta(hm0: float, h1: float, h2: float) -> int:
+    """0 sin datos o sin umbrales, 1 verde, 2 amarillo, 3 rojo."""
+    if hm0 is None or math.isnan(hm0) or math.isnan(h1) or math.isnan(h2):
+        return 0
+    if hm0 < h1:
+        return 1
+    if hm0 < h2:
+        return 2
+    return 3
+
+
+@dataclass
+class Resultado:
+    rafaga: int
+    hora: str
+    oleaje: ResultadoOleaje
+    faltantes: float
+    confiable: bool
+    archivo: str
+    nivel: int
+
+
+@dataclass
+class EstadoSistema:
+    conectado: bool = False
+    error_conexion: str = ""
+    ultimo_estado: p.Estado | None = None
+    enlace: p.Enlace | None = None
+    mensajes: collections.deque = field(default_factory=lambda: collections.deque(maxlen=200))  # (n, texto)
+    total_mensajes: int = 0
+    vivo: collections.deque = field(default_factory=lambda: collections.deque(maxlen=600))  # (t, az, |a|)
+    en_rafaga: bool = False
+    muestras_rafaga: int = 0
+    resultados: list = field(default_factory=list)
+    procesando: bool = False
+    nivel: int = 0
+    nivel_prueba: int | None = None
+    prueba_hasta: float = 0.0
+
+
+class Sistema:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.est = EstadoSistema()
+        self.nube = ThingSpeak(cfg.ts_clave, cfg.ts_intervalo_s, cfg.ts_activo)
+        self._puerto = None
+        self._lock = threading.Lock()
+        self._id_cmd = 0
+        self._buffer: list[list[int]] = []
+        self._numero_rafaga = 0
+        self._ultima_muestra = 0.0
+        self._parar = threading.Event()
+
+    # ------------------------------------------------ conexión
+    def iniciar(self) -> None:
+        threading.Thread(target=self._bucle_lectura, daemon=True).start()
+        threading.Thread(target=self._bucle_nivel, daemon=True).start()
+
+    def detener(self) -> None:
+        self._parar.set()
+
+    def _abrir(self):
+        if self.cfg.simulado:
+            from .simulador import Simulador
+            return Simulador(fs_hz=self.cfg.fs_hz)
+        import serial
+        return serial.Serial(self.cfg.puerto, self.cfg.baudios, timeout=0.2)
+
+    def _bucle_lectura(self) -> None:
+        while not self._parar.is_set():
+            try:
+                self._puerto = self._abrir()
+                self.est.conectado, self.est.error_conexion = True, ""
+                self._msg(f"Conectado a {'simulador' if self.cfg.simulado else self.cfg.puerto}")
+                while not self._parar.is_set():
+                    linea = self._puerto.readline()
+                    if linea:
+                        self._atender(p.interpretar(linea.decode(errors="replace")))
+                    self._revisar_fin_rafaga()
+            except Exception as e:  # puerto ausente, desconectado, permisos
+                self.est.conectado, self.est.error_conexion = False, str(e)
+                log.warning("Conexión: %s", e)
+                time.sleep(2)
+
+    def _escribir(self, texto: str) -> bool:
+        try:
+            if self._puerto is None:
+                return False
+            self._puerto.write(texto.encode())
+            return True
+        except Exception as e:
+            self.est.error_conexion = str(e)
+            return False
+
+    def _msg(self, texto: str) -> None:
+        self.est.total_mensajes += 1
+        self.est.mensajes.append((self.est.total_mensajes, f"{time.strftime('%H:%M:%S')} {texto}"))
+        log.info(texto)
+
+    # ------------------------------------------------ mensajes entrantes
+    def _atender(self, m) -> None:
+        if isinstance(m, p.Muestra):
+            ax, ay, az = m.acc
+            esc = self.cfg.escalas.acc
+            self.est.vivo.append((m.t_ms / 1000.0, az * esc, math.sqrt(ax * ax + ay * ay + az * az) * esc))
+            if self.est.en_rafaga:
+                with self._lock:
+                    self._buffer.append([m.t_ms, *m.acc, *m.gir, *m.mag])
+                self.est.muestras_rafaga = len(self._buffer)
+                self._ultima_muestra = time.monotonic()
+        elif isinstance(m, p.Estado):
+            self.est.ultimo_estado = m
+            self._numero_rafaga = m.rafaga
+            if self.est.en_rafaga and not (m.banderas & p.Bandera.RAFAGA) and self._buffer:
+                self._cerrar_rafaga()
+        elif isinstance(m, p.Enlace):
+            self.est.enlace = m
+        elif isinstance(m, p.Info):
+            self._msg(m.texto)
+
+    def _revisar_fin_rafaga(self) -> None:
+        # Respaldo por si el paquete de estado final se pierde
+        if not self.est.en_rafaga:
+            return
+        quieto = time.monotonic() - self._ultima_muestra
+        if self._buffer and quieto > 10:
+            self._cerrar_rafaga()
+        elif not self._buffer and quieto > 30:
+            self.est.en_rafaga = False
+            self._msg("La ráfaga no empezó: no llegaron muestras en 30 s (¿la boya recibió el comando?)")
+
+    # ------------------------------------------------ comandos
+    def comando(self, codigo: p.Codigo, valor: int = 0) -> int:
+        self._id_cmd = self._id_cmd % 255 + 1
+        self._escribir(p.linea_comando(self._id_cmd, codigo, valor))
+        self._msg(f"Comando {self._id_cmd}: {codigo.name} {valor}")
+        return self._id_cmd
+
+    def iniciar_rafaga(self, segundos: int) -> None:
+        with self._lock:
+            self._buffer = []
+        self.est.muestras_rafaga = 0
+        self.est.en_rafaga = True
+        self._ultima_muestra = time.monotonic()
+        self.comando(p.Codigo.INICIAR_RAFAGA, segundos)
+
+    def detener_rafaga(self) -> None:
+        self.comando(p.Codigo.DETENER_RAFAGA)
+
+    def sincronizar_hora(self) -> None:
+        self.comando(p.Codigo.FIJAR_HORA, int(time.time()))
+
+    def fijar_fs(self, fs: int) -> None:
+        self.cfg.fs_hz = fs
+        self.comando(p.Codigo.FIJAR_FS, fs)
+
+    def wifi_mantenimiento(self, minutos: int) -> None:
+        self.comando(p.Codigo.WIFI_MANT, minutos)
+
+    def probar_nivel(self, nivel: int, segundos: float = 10) -> None:
+        self.est.nivel_prueba = nivel
+        self.est.prueba_hasta = time.monotonic() + segundos
+
+    # ------------------------------------------------ nivel de alerta hacia la estación
+    def _bucle_nivel(self) -> None:
+        while not self._parar.is_set():
+            n = self.est.nivel
+            if self.est.nivel_prueba is not None:
+                if time.monotonic() < self.est.prueba_hasta:
+                    n = self.est.nivel_prueba
+                else:
+                    self.est.nivel_prueba = None
+            self._escribir(p.linea_nivel(n))
+            time.sleep(2)
+
+    # ------------------------------------------------ procesamiento
+    def _cerrar_rafaga(self) -> None:
+        self.est.en_rafaga = False
+        with self._lock:
+            datos = np.array(self._buffer, dtype=float)
+            self._buffer = []
+        numero = self._numero_rafaga
+        ruta = guardar_rafaga(self.cfg.carpeta_datos, numero, self.cfg.fs_hz, datos)
+        self._msg(f"Ráfaga {numero}: {len(datos)} muestras guardadas en {ruta.name}")
+        threading.Thread(target=self._procesar, args=(datos, numero, ruta.name), daemon=True).start()
+
+    def procesar_archivo(self, ruta) -> None:
+        """Procesa un CSV descargado de la microSD (o guardado por el PC)."""
+        meta, datos = leer_rafaga(ruta)
+        numero = int(meta.get("rafaga", 0))
+        threading.Thread(target=self._procesar, args=(datos, numero, str(ruta)), daemon=True).start()
+
+    def _procesar(self, datos: np.ndarray, numero: int, archivo: str) -> None:
+        self.est.procesando = True
+        try:
+            fs = float(self.cfg.fs_hz)
+            if len(datos) < fs * 60:
+                self._msg(f"Ráfaga {numero}: menos de 60 s de datos, no se procesa")
+                return
+            x, faltantes = a_rejilla_uniforme(datos, fs)
+            r = procesar_rafaga(x[:, 0:3], x[:, 3:6], x[:, 6:9], fs, self.cfg.f1, self.cfg.f2,
+                                self.cfg.escalas, self.cfg.calibracion())
+            confiable = faltantes <= MAX_FALTANTES
+            nivel = nivel_alerta(r.hm0, self.cfg.h1, self.cfg.h2) if confiable else 0
+            res = Resultado(numero, time.strftime("%Y-%m-%d %H:%M:%S"), r, faltantes, confiable, archivo, nivel)
+            self.est.resultados.insert(0, res)
+            self.est.nivel = nivel
+            anotar_resultado(self.cfg.carpeta_datos, {
+                "hora": res.hora, "rafaga": numero, "hm0_m": round(r.hm0, 4), "tp_s": round(r.tp, 3),
+                "direccion_deg": round(r.direccion, 1), "faltantes": round(faltantes, 4),
+                "confiable": confiable, "nivel": nivel, "archivo": archivo})
+            e = self.est.ultimo_estado
+            self.nube.publicar({1: r.hm0, 2: r.tp, 3: r.direccion, 4: nivel,
+                                5: (e.vbat_mv / 1000.0) if e else math.nan,
+                                6: self.est.enlace.perdidos if self.est.enlace else math.nan,
+                                7: int(e.banderas) if e else math.nan})
+            self._msg(f"Ráfaga {numero}: Hm0={r.hm0:.3f} m, Tp={r.tp:.2f} s, θ={r.direccion:.0f}°"
+                      + ("" if confiable else f" (NO confiable: {faltantes:.0%} perdido)"))
+        except Exception as e:
+            log.exception("Procesamiento")
+            self._msg(f"Ráfaga {numero}: error al procesar: {e}")
+        finally:
+            self.est.procesando = False

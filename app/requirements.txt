@@ -1,0 +1,8 @@
+# Versiones fijadas (probadas juntas con Python 3.13 el 2026-12-11)
+nicegui==4.1.0
+numpy==2.5.5
+scipy==1.18.1
+ahrs==0.4.0
+pyserial==3.5
+requests==2.34.2
+pytest==9.2.0

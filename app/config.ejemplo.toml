@@ -1,0 +1,32 @@
+# Copiar a config.toml y ajustar. config.toml NO se sube al repositorio (claves).
+# [PROVISIONAL] = falta un dato para fijarlo (ver CLAUDE.md, preguntas abiertas).
+
+[conexion]
+puerto = "/dev/ttyUSB0"   # Linux. En Windows: "COM3" (ver el Administrador de dispositivos)
+baudios = 115200
+simulado = false          # true = sin hardware, usa el simulador
+
+[muestreo]
+fs_hz = 20                # [PROVISIONAL] debe coincidir con la boya
+rafaga_s = 600            # [PROVISIONAL] campo 1200–1800 s; laboratorio por definir
+
+[procesamiento]
+f1 = 0.2                  # Hz [PROVISIONAL] por encima del ruido de la IMU; según periodos del canal
+f2 = 2.0                  # Hz [PROVISIONAL] por debajo de fs/2 y del filtro de la IMU
+rango_acc_g = 2           # igual que firmware_boya/include/config.h
+rango_gir_dps = 250
+declinacion_deg = 0.0     # [PROVISIONAL] según sitio y fecha (+ al este); en el canal se valida relativo
+archivo_calibracion = "calibracion.json"
+
+[alerta]
+# Umbrales de Hm0 en metros. Salen de las pruebas en el canal. nan = sin definir (nivel 0).
+h1 = nan
+h2 = nan
+
+[thingspeak]
+activo = false
+clave_escritura = ""      # Write API Key del canal
+intervalo_min_s = 20      # verificar el mínimo del plan gratuito
+
+[web]
+puerto = 8080

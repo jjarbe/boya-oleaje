@@ -1,0 +1,165 @@
+# CLAUDE.md: contexto del proyecto
+
+Este archivo lo lee Claude Code al abrir el repositorio. Tiene todo lo decidido
+hasta ahora para no repetir el contexto en cada sesión. Si algo cambia, se
+actualiza aquí en el mismo commit.
+
+## Quién y para qué
+
+- **Estudiante:** Juan José Giraldo Arbeláez, Ingeniería Física, Universidad Nacional de Colombia, Sede Medellín.
+- **PAE** (Práctica Académica Especial, investigación): "Desarrollo de un equipo de monitoreo costero para medición de variables hidrodinámicas y diagnóstico de equipos". Profesor: Juan David Osorio Cano, grupo OCEÁNICOS. 16 semanas, 144 h, 3 créditos.
+  - Tres frentes: (1) **boya direccional** (prioridad, este repositorio), (2) diagnóstico del AQUAlogger 520, (3) aportes a la sonda BlueLog.
+  - Objetivo: medir **altura, periodo y dirección del oleaje** con una boya digital de bajo costo, validada en el canal de oleaje del laboratorio.
+- **Instrumentación Virtual** (profesor Rodrigo Acuña), proyecto final con Jhoan Sebastian Murillo sobre el mismo sistema. Requisito del curso: al menos un sensor, un actuador controlado por el sensor y **monitoreo remoto por internet**. Calificación de la entrega final: funcionamiento en sitio 50, monitoreo remoto 20, sustentación 10.
+
+## Reglas de trabajo (obligatorias)
+
+1. Responder en **español**, técnico y directo, sin relleno.
+2. **No inventar** datos técnicos, valores ni referencias. Si falta un dato del hardware (modelo, pin, frecuencia, umbral), **preguntar** antes de asumir.
+3. Marcar los valores en código y documentos:
+   - `[DATO]` viene de una hoja de datos o de una decisión tomada.
+   - `[PROPUESTA]` es diseño razonable y se puede cambiar.
+   - `[PROVISIONAL]` falta un dato para fijarlo (ver Preguntas abiertas).
+   - `[VERIFICAR]` hay que confirmarlo con el hardware real.
+4. Orden de trabajo de la boya: **1) altura y periodo → 2) dirección → 3) sensores adicionales**.
+5. **Dirección del oleaje: convención náutica.** Es el ángulo desde donde viene la ola, medido desde el norte geográfico, en sentido horario.
+6. En análisis de datos, calibración y procesamiento: mostrar método y ecuaciones, y señalar supuestos e incertidumbres.
+7. Informes: introducción, metodología, resultados, discusión y conclusiones. Sin datos ni referencias inventadas.
+8. Para minimizar errores: cambios pequeños, probar antes de seguir y no agregar dependencias sin necesidad.
+
+## Arquitectura: opción C, híbrida (decidida el 2026-12-10)
+
+```
+Boya (ESP32 38 pines) ── NRF24 ──► Estación (ESP32 30 pines) ── USB ──► PC con Python (NiceGUI)
+ mide a fs fija, marca tiempo,      servo (banderín) + buzzer          procesa Hm0, Tp, θ; guarda CSV;
+ guarda CSV en microSD,             falla segura "sin datos"           decide el nivel de alerta;
+ envía cada muestra                                                     ├─ navegador del celular/PC: http://IP-del-PC:8080
+ WiFi propio SOLO de mantenimiento                                      └─ internet: ThingSpeak (monitoreo remoto)
+ (estado, descargar CSV, OTA)
+```
+
+- **La boya solo adquiere.** No procesa: lee la IMU, guarda en la microSD y envía cada muestra cruda.
+- **Todo el procesamiento va en Python**, más fácil de verificar que una FFT en el microcontrolador.
+- **La boya conectada por USB habla el mismo protocolo que la estación.** En el banco de pruebas la app se conecta directo a la boya.
+- **El WiFi de la boya es de mantenimiento:** red `BOYA-01` (punto de acceso), página en `http://192.168.4.1` para ver el estado y descargar los CSV, y actualización del firmware por OTA sin abrir el casco.
+- **Comandos a la boya:** van del PC a la estación por USB y de ahí en el acuse (ACK payload) del NRF24. La boya los valida, los aplica y confirma el id en su paquete de estado.
+- **Falla segura:** la estación pasa a nivel 0 si deja de recibir paquetes de la boya o niveles del PC (timeouts en su config.h).
+- **Nivel de alerta:** 0 sin datos o sin umbrales, 1 verde, 2 amarillo, 3 rojo. Umbrales H1 y H2 sobre Hm0, por definir con las pruebas del canal.
+
+Documentos de diseño (Claude Docs):
+- [App web de control: flujo de trabajo y esquemático](https://claude.ai/artifact/DSDvBzPCdbumqKRds7XusR)
+- [Boya direccional: hardware y arquitectura de datos](https://claude.ai/artifact/T8JjAF4b8oSUeRZz6dJ7tX)
+
+## Hardware (lista de compras del 2026-12-04, tienda I+D Electrónicas, Medellín)
+
+| Parte | Componente | Notas |
+|---|---|---|
+| Boya | ESP32 DevKit 38 pines (WROOM-32) | Ya disponible |
+| Boya | **GY-91** (MPU-9250 + BMP280), I²C | Sin fusión interna. **Leer WHO_AM_I: 0x71 = MPU-9250; 0x70 = MPU-6500 sin magnetómetro (no sirve para la dirección)**. Remplazó al BNO055, que estaba agotado |
+| Boya | LC76G GNSS (Waveshare WS-24370), UART 115200 | Solo en campo; bajo techo no recibe |
+| Boya | Reloj DS1302 (3 hilos: CE, IO, SCLK) | Deriva más que el DS3231. No se sabe si trae pila de respaldo [VERIFICAR] |
+| Boya | microSD TARUSD-CN-03 (SPI) | Pines sin soldar; confirmar que funciona a 3,3 V. Tarjeta en FAT32 |
+| Boya y estación | NRF24L01+PA+LNA ×2 | Cada uno con AMS1117-3,3 V alimentada desde 5 V y un condensador de 100 µF. Canales altos, 250 kbps |
+| Boya | Celda 18650 EVE 3500 mAh + MH-CD42 (carga y salida de 5 V) | Puede apagarse con consumo bajo: probar antes de sellar. Alternativa: UPS-LIPO-3 |
+| Estación | ESP32 DevKit 30 pines (CH340), servo SG90, buzzer pasivo, cargador USB de 5 V y 2 A o más | En Windows hace falta el driver CH340 |
+| Pendiente | Divisor resistivo para medir la batería | No está en la lista; `PIN_VBAT = -1` hasta tenerlo |
+
+Canal de oleaje (fase 1): 25 m × 1 m × 1 m, bajo techo, olas de hasta 30 cm, caudal de hasta 90 L/s. Sin GNSS. La estructura metálica distorsiona el norte magnético, así que la dirección se valida relativa al eje del canal. Fase 2: mar (San Andrés, sitio por definir).
+
+La asignación de pines está en los `config.h` y es **[PROPUESTA][VERIFICAR]**: se confirma con el diagrama de cada placa al montar.
+
+## Estructura del repositorio
+
+```
+comun/protocolo/protocolo.h   paquetes NRF24 (boya ⇄ estación); fuente única de verdad
+firmware_boya/                PlatformIO; include/config.h, src/main.cpp, src/imu_mpu9250.*
+firmware_estacion/            PlatformIO; include/config.h, src/main.cpp
+app/                          Python: boya_app/ (sistema, procesamiento, ui, simulador…), tests/
+docs/                         protocolo.md, arquitectura.md
+```
+
+## Versiones fijadas (no cambiarlas sin probar)
+
+- PlatformIO: `espressif32 @ 6.12.0`, que trae Arduino-ESP32 2.0.17. Se eligió por estabilidad, no la 9.x con Arduino 4.0.
+- Bibliotecas C++: `nrf24/RF24 @ 1.6.2` y `makuna/RTC @ 2.5.0`. Nada más. El driver de la IMU es propio (`imu_mpu9250.*`); servo, buzzer y OTA usan lo que trae el núcleo (LEDC, ArduinoOTA).
+- Python: `app/requirements.txt` (NiceGUI 4.1.0, NumPy 2.5.5, SciPy 1.18.1, ahrs 0.4.0, pyserial 3.5, requests 2.34.2, pytest 9.2.0). Probado con Python 3.13.
+
+## Comandos (Linux)
+
+```bash
+# App
+cd app && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de ThingSpeak
+python -m boya_app --simulado            # sin hardware
+python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
+python -m pytest                         # 17 pruebas
+
+# Firmware (desde firmware_boya/ o firmware_estacion/)
+pio run                      # compilar
+pio run -t upload            # cargar por USB
+pio device monitor           # ver el puerto serie
+pio run -e ota -t upload     # boya por WiFi (conectado a la red BOYA-01)
+
+# Permiso para el puerto serie (una sola vez; cerrar sesión después)
+sudo usermod -aG dialout $USER
+```
+
+## Protocolo (resumen; detalle en docs/protocolo.md)
+
+- **NRF24, binario** (`protocolo.h`):
+  - `PaqueteMuestra`, 26 bytes: tipo, id, seq, t_ms y 9 ejes crudos en int16.
+  - `PaqueteEstado`, 15 bytes.
+  - `Comando`, 7 bytes, viaja en el ACK.
+- **USB, líneas de texto:**
+  - Del ESP32 al PC: `M,…` muestra, `E,…` estado, `L,…` enlace, `I,texto` información.
+  - Del PC al ESP32: `C,id,codigo,valor` comando y `N,nivel` nivel de alerta.
+- Si se cambia el protocolo, se actualizan juntos `protocolo.h`, `app/boya_app/protocolo.py` y `docs/protocolo.md`. `tests/test_protocolo.py` compara los códigos de Python con los del firmware.
+
+## Procesamiento (app/boya_app/procesamiento.py)
+
+1. Cuentas a unidades: ±2 g → 16384 cuentas/g; ±250 °/s → 131 cuentas/(°/s); AK8963 a 0,15 µT/cuenta.
+2. Ejes del AK8963 a ejes del acelerómetro: x_acc = y_mag, y_acc = x_mag, z_acc = −z_mag [VERIFICAR con el módulo].
+3. Calibración: sesgos, hierro duro y blando, en `app/calibracion.json`. Todavía no existe; los valores son neutros.
+4. Orientación: Madgwick MARG de `ahrs`, en el marco Norte-Oeste-Arriba (verificado con un test), y paso a Este-Norte-Arriba más la declinación.
+5. Welch: S_ηη(f) = S_az(f)/(2πf)⁴ en [f1, f2]; m0 = ∫S_ηη df; **Hm0 = 4√m0**; **Tp = 1/fp**.
+6. Dirección: a1 = −Im(P_ze)/√(C_zz(C_ee+C_nn)) y b1 = −Im(P_zn)/√(…), con `scipy.signal.csd(z, x)` = conj(Z)·X.
+   - θ_hacia = atan2(b1, a1); **θ_náutica = (270° − θ_hacia) mod 360°**.
+   - El signo menos se determinó con oleaje sintético: sin él, la dirección sale 180° invertida.
+7. Si se pierde más del 10 % de las muestras, el resultado se marca **no confiable** y conviene procesar el CSV de la microSD.
+
+Supuestos e incertidumbres:
+- Teoría lineal, y la boya sigue la superficie.
+- La división por f⁴ amplifica el ruido de baja frecuencia, así que f1 debe quedar por encima del ruido de la IMU. Se mide con la boya quieta.
+- Con olas de hasta 30 cm, el ruido del MPU-9250 puede pesar en Hm0.
+- El signo y el norte se validan en el canal con su eje conocido.
+
+## Estado actual (v0.1.0)
+
+- **Probado aquí:** procesamiento con oleaje sintético (8 direcciones, cadena completa desde cuentas crudas con la boya girada, declinación); protocolo; app de punta a punta con el simulador, incluida la interfaz (simulación de usuario de NiceGUI). 17 pruebas pasan.
+- **Sin probar:** **ningún firmware se ha compilado todavía.** El entorno donde se escribió no tenía acceso al registro de PlatformIO. **Primera tarea en Linux: `pio run` en los dos firmwares y corregir lo que salga.**
+- **Sin probar con hardware:** todo lo físico (pines, WHO_AM_I real, NRF24, microSD, DS1302, servo, buzzer, OTA).
+
+## Próximos pasos (una etiqueta de git por hito)
+
+1. `v0.2.0` **Banco de pruebas de la boya:** compilar, cargar y verificar por el monitor serie la IMU (WHO_AM_I), la microSD, el reloj y el WiFi de mantenimiento. App conectada directo a la boya por USB.
+2. `v0.3.0` **Enlace:** estación más NRF24; medir paquetes perdidos a distintas distancias y frecuencias de muestreo.
+3. `v0.4.0` **Altura y periodo:** ruido con la boya quieta (fija f1), calibración de sesgos y primeras ráfagas en el canal.
+4. `v0.5.0` **Dirección:** calibración del magnetómetro (hierro duro y blando), validación del eje del canal y del signo.
+5. `v0.6.0` **Alerta e internet:** umbrales H1 y H2, servo, buzzer, canal de ThingSpeak.
+6. Campo: hora y posición del LC76G; BMP280.
+
+## Preguntas abiertas
+
+- Profundidad y rango de periodos del canal, que definen fs, f1, f2 y la duración de la ráfaga en laboratorio.
+- ¿Hay WiFi con internet donde va el PC de la estación? Si no, se usa el celular como punto de acceso.
+- Umbrales H1 y H2; ángulos del servo por banderín; tonos del buzzer.
+- WHO_AM_I real del GY-91; si el DS1302 trae pila; si el TARUSD-CN-03 funciona a 3,3 V.
+- ¿Conviene hacer la fusión de orientación en la boya? Depende de si fs basta para Madgwick en el PC; se decide con los datos del banco.
+- Divisor para medir la batería: no está comprado.
+
+## Git
+
+- Rama `main` estable; una rama por tarea (`banco-boya`, `enlace-nrf24`…) y merge cuando funcione.
+- Mensajes de commit en español, en imperativo: "Agrega lectura del DS1302".
+- Etiqueta por hito (`git tag -a v0.2.0 -m "…"`) y una entrada en CHANGELOG.md.
+- Nunca subir `app/config.toml` (claves). Sí se versiona `app/calibracion.json`.

@@ -1,0 +1,17 @@
+# PlatformIO
+.pio/
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+.vscode/ipch
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.nicegui/
+
+# Datos y secretos de la app
+app/config.toml
+app/datos/*
+!app/datos/.gitkeep

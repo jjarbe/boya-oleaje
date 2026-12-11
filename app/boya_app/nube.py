@@ -1,0 +1,47 @@
+"""Publicación en ThingSpeak (monitoreo remoto por internet).
+
+Campos del canal (docs/protocolo.md):
+  1 Hm0 (m)  2 Tp (s)  3 θ (°, náutica)  4 nivel de alerta
+  5 batería de la boya (V)  6 paquetes perdidos  7 banderas  8 libre
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+
+import requests
+
+URL = "https://api.thingspeak.com/update"
+log = logging.getLogger(__name__)
+
+
+class ThingSpeak:
+    def __init__(self, clave: str, intervalo_min_s: int = 20, activo: bool = True):
+        self.clave = clave
+        self.intervalo = intervalo_min_s
+        self.activo = activo and bool(clave)
+        self._ultimo = 0.0
+        self.ultimo_resultado = "sin publicar"
+
+    def publicar(self, campos: dict[int, float]) -> None:
+        """Publica en un hilo aparte para no bloquear la interfaz."""
+        if not self.activo:
+            return
+        if time.monotonic() - self._ultimo < self.intervalo:
+            log.info("ThingSpeak: se omite, intervalo mínimo no cumplido")
+            return
+        self._ultimo = time.monotonic()
+        datos = {"api_key": self.clave}
+        datos.update({f"field{k}": v for k, v in campos.items() if v == v})  # sin NaN
+        threading.Thread(target=self._enviar, args=(datos,), daemon=True).start()
+
+    def _enviar(self, datos: dict) -> None:
+        try:
+            r = requests.post(URL, data=datos, timeout=10)
+            # ThingSpeak responde con el número de entrada, o "0" si rechazó la escritura
+            self.ultimo_resultado = f"respuesta {r.status_code}: {r.text.strip()}"
+        except requests.RequestException as e:
+            self.ultimo_resultado = f"error: {e}"
+        log.info("ThingSpeak %s", self.ultimo_resultado)
