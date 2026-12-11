@@ -29,7 +29,8 @@ def main() -> None:
     sis.iniciar()
     construir(sis)
     # host 0.0.0.0: visible desde otros equipos de la red (celular)
-    ui.run(host="0.0.0.0", port=cfg.puerto_web, title="Boya de oleaje", reload=False, show=False)
+    ui.run(host="0.0.0.0", port=cfg.puerto_web, title="Boya de oleaje", favicon="🌊",
+           language="es", reload=False, show=False)
 
 
 if __name__ in {"__main__", "__mp_main__"}:
