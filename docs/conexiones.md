@@ -1,7 +1,7 @@
 # Conexiones y orden de montaje
 
-Placas: **dos ESP32 DevKit de 38 pines con USB-C** (boya y estación), confirmadas
-con la serigrafía de la placa el 2026-12-11. La asignación de pines es la de
+Placas: **dos ESP32 DevKit de 38 pines con USB-C** marcadas *ESP32D HW-395 V0.0.3*
+(boya y estación), confirmadas con la serigrafía de la placa el 2026-12-11. La asignación de pines es la de
 `firmware_boya/include/config.h` y `firmware_estacion/include/config.h`; si se
 cambia un pin, se cambia allí y aquí en el mismo commit.
 
@@ -107,7 +107,7 @@ microSD no se libera cuando su CS está en alto, y dañaría la lectura del NRF2
 | **Servo SG92R** | señal (naranja) | P13 | |
 | | + (rojo) | 5V | Mejor desde una fuente de 5 V aparte, con GND común [PROPUESTA] |
 | | − (café) | GND | |
-| **Buzzer pasivo** | + | P27 | Por confirmar si ya se tiene |
+| **Buzzer pasivo** | + | P27 | Falta conseguirlo |
 | | − | GND | |
 
 La estación se alimenta por el USB del PC, que también lleva los datos.
