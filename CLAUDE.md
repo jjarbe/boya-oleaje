@@ -147,7 +147,8 @@ Supuestos e incertidumbres:
 - **Probado aquí:** procesamiento con oleaje sintético (8 direcciones, cadena completa desde cuentas crudas con la boya girada, declinación); protocolo; app de punta a punta con el simulador, incluida la interfaz (simulación de usuario de NiceGUI). 17 pruebas pasan.
 - **Compilado (2026-12-11, Linux):** los dos firmwares con `pio run`, sin errores ni advertencias de `-Wall` y sin cambiar el código. Boya: RAM 15,4 %, flash 69,8 % de la partición de 1,25 MB (deja espacio para OTA). Estación: RAM 6,6 %, flash 21,9 %.
 - **Interfaz (2026-12-11):** menú lateral, tarjetas de Hm0/Tp/θ/nivel, modo claro/oscuro/automático, deslizadores y desplegables, en español. Revisada con capturas en escritorio y celular.
-- **Sin probar con hardware:** todo lo físico (pines, WHO_AM_I real, NRF24, microSD, DS1302, servo, buzzer, OTA).
+- **Banco, paso 0 (2026-12-11):** ESP32 de la boya sola por USB (CP2102, chip ESP32-D0WD-V3). Carga, arranque, WiFi `BOYA-01` con su página, app conectada por `--puerto` y comandos aplicados: todo bien. El DS1302 ahora se detecta de verdad (escritura y lectura de su RAM).
+- **Sin probar con hardware:** GY-91, microSD, NRF24, DS1302, servo, buzzer, OTA.
 
 ## Próximos pasos (una etiqueta de git por hito)
 

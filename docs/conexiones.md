@@ -118,12 +118,12 @@ Cada paso se prueba con el monitor serie (`pio device monitor`) antes de seguir.
 
 | Paso | Qué | Prueba: líneas esperadas en el monitor |
 |---|---|---|
-| 0 | Boya sin nada conectado, por USB | `I,boya 1 firmware 0.1.0`; IMU, microSD y radio en FALLA; red WiFi `BOYA-01` visible; página `http://192.168.4.1`; la app con `--puerto` recibe líneas `E,…` |
+| 0 | Boya sin nada conectado, por USB | `I,boya 1 firmware 0.1.0`; IMU, microSD y radio en FALLA; `reloj: DS1302 no detectado`; red WiFi `BOYA-01` visible; página `http://192.168.4.1`; la app con `--puerto` recibe líneas `E,…` |
 | 1 | GY-91 | `I,IMU WHO_AM_I=0x71 magnetometro OK` y `I,I2C: 0xc 0x68 0x76`. 0x70 = MPU-6500 sin magnetómetro |
 | 2 | microSD (FAT32) | `I,microSD OK`; una ráfaga corta desde la app crea `R00001.csv`, que se descarga por WiFi |
 | 3 | NRF24 en la boya | `I,radio OK` (el chip responde por SPI) |
 | 4 | Estación: ESP32 y NRF24 | `I,radio OK`; con la boya encendida, líneas `L,…` con `recibidos` en aumento |
 | 5 | Servo y buzzer | Botones de prueba de la pestaña Estación de la app |
-| 6 | DS1302 (próxima semana) | `I,reloj: hora valida` después de *Sincronizar con el PC* |
+| 6 | DS1302 (próxima semana) | Al arrancar ya no sale `DS1302 no detectado`; `I,reloj: hora valida` después de *Sincronizar con el PC* |
 | 7 | Batería: MH-CD42, 18650 e interruptor | La boya funciona sin USB y la salida no se apaga en reposo |
 | 8 | LC76G (fase de campo) | Requiere cielo abierto |

@@ -87,6 +87,21 @@ static void info(const String &texto) {
   Serial.println(texto);
 }
 
+// El DS1302 no tiene registro de identificación. Para saber si está conectado se
+// escriben dos patrones complementarios en el último byte de su RAM (31 bytes de
+// uso libre, hoja de datos) y se leen de vuelta. Con la línea IO al aire la
+// lectura da siempre 0x00 o 0xFF, así que no puede devolver los dos patrones.
+static bool detectarRtc() {
+  const uint8_t dir = DS1302RamSize - 1;
+  const uint8_t original = rtc.GetMemory(dir);
+  rtc.SetMemory(dir, 0xA5);
+  bool ok = rtc.GetMemory(dir) == 0xA5;
+  rtc.SetMemory(dir, 0x5A);
+  ok = ok && rtc.GetMemory(dir) == 0x5A;
+  rtc.SetMemory(dir, original);
+  return ok;
+}
+
 // Lista las direcciones que responden en el bus I2C. Con el GY-91 se esperan
 // 0x68 (MPU-9250), 0x76 o 0x77 (BMP280) y 0x0C (AK8963, solo después de
 // activar el bypass en imu.iniciar()). [VERIFICAR con el módulo]
@@ -339,11 +354,13 @@ void setup() {
 
   rtc.Begin();
   if (rtc.GetIsWriteProtected()) rtc.SetIsWriteProtected(false);
-  if (!rtc.GetIsRunning()) rtc.SetIsRunning(true);
-  // El DS1302 no tiene forma de confirmar que está conectado; se da por presente
-  // y la hora se corrige desde la app con CMD_FIJAR_HORA.
-  rtcOk = true;
-  info(String("reloj: ") + (rtc.GetDateTime().IsValid() ? "hora valida" : "sin hora valida (sincronizar desde la app)"));
+  rtcOk = detectarRtc();
+  if (rtcOk) {
+    if (!rtc.GetIsRunning()) rtc.SetIsRunning(true);
+    info(String("reloj: ") + (rtc.GetDateTime().IsValid() ? "hora valida" : "sin hora valida (sincronizar desde la app)"));
+  } else {
+    info("reloj: DS1302 no detectado");
+  }
 
   spiNrf.begin(PIN_NRF_SCK, PIN_NRF_MISO, PIN_NRF_MOSI, PIN_NRF_CSN);
   radioOk = radio.begin(&spiNrf) && radio.isChipConnected();
