@@ -18,3 +18,7 @@ app/datos/*
 
 # Archivos temporales del driver NTFS (ntfs-3g)
 .fuse_hidden*
+
+# Archivos que la extensión de PlatformIO genera en cada firmware (rutas locales)
+firmware_*/.vscode/
+firmware_*/.gitignore

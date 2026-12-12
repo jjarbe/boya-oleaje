@@ -6,7 +6,9 @@
 #define VERSION_FIRMWARE   "0.1.0"
 
 // ---------------------------------------------------------------- Pines
-// Placa: ESP32 DevKit 30 pines (CH340). [PROPUESTA][VERIFICAR con la placa]
+// Placa: ESP32 DevKit 38 pines, USB-C (la misma que la boya; cambio del 2026-12-11).
+// Pines confirmados en la serigrafía de la placa. [DATO] Asignación: [PROPUESTA]
+// Conexiones completas en docs/conexiones.md.
 // NRF24L01+PA+LNA en VSPI (pines por defecto)
 #define PIN_NRF_SCK        18
 #define PIN_NRF_MISO       19
@@ -28,7 +30,7 @@
 #define NRF_POTENCIA       RF24_PA_LOW   // [PROPUESTA]
 
 // ---------------------------------------------------------------- Servo SG90
-// Pulso típico del SG90: 500–2400 us para 0–180°. [VERIFICAR con el servo real]
+// Servo recibido: SG92R (no SG90). Pulso típico 500–2400 us para 0–180°. [VERIFICAR con el servo real]
 #define SERVO_PULSO_MIN_US 500
 #define SERVO_PULSO_MAX_US 2400
 // Ángulo del servo para cada nivel: 0 sin datos, 1 verde, 2 amarillo, 3 rojo.

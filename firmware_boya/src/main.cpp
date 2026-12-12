@@ -87,6 +87,18 @@ static void info(const String &texto) {
   Serial.println(texto);
 }
 
+// Lista las direcciones que responden en el bus I2C. Con el GY-91 se esperan
+// 0x68 (MPU-9250), 0x76 o 0x77 (BMP280) y 0x0C (AK8963, solo después de
+// activar el bypass en imu.iniciar()). [VERIFICAR con el módulo]
+static void escanearI2C() {
+  String s = "I2C:";
+  for (uint8_t dir = 1; dir < 127; dir++) {
+    Wire.beginTransmission(dir);
+    if (Wire.endTransmission() == 0) s += String(" 0x") + String(dir, HEX);
+  }
+  info(s == "I2C:" ? String("I2C: ningun dispositivo") : s);
+}
+
 // ---------------------------------------------------------------- Comandos
 static void iniciarRafaga(uint32_t segundos);
 static void detenerRafaga();
@@ -319,6 +331,7 @@ void setup() {
   imu.iniciar(Wire, IMU_DIR_I2C, IMU_RANGO_ACC_G, IMU_RANGO_GIR_DPS, IMU_DLPF_CFG);
   info(String("IMU WHO_AM_I=0x") + String(imu.whoAmI(), HEX) + (imu.magOk() ? " magnetometro OK" : " SIN magnetometro"));
   if (imu.whoAmI() == 0x70) info("ATENCION: es un MPU-6500, no sirve para la direccion");
+  escanearI2C();
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOk = SD.begin(PIN_SD_CS, SPI);

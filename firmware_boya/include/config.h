@@ -13,7 +13,9 @@
 #define VERSION_FIRMWARE   "0.1.0"
 
 // ---------------------------------------------------------------- Pines
-// Placa: ESP32 DevKit 38 pines (ESP32-WROOM-32). [PROPUESTA][VERIFICAR]
+// Placa: ESP32 DevKit 38 pines, USB-C (ESP32-WROOM-32). Pines confirmados en la
+// serigrafía de la placa (2026-12-11). [DATO] Asignación: [PROPUESTA]
+// Conexiones completas en docs/conexiones.md.
 // Se evitan los pines de arranque (0, 2, 12, 15) salvo GPIO5 como CS de la
 // microSD, que es el uso habitual del bus VSPI.
 

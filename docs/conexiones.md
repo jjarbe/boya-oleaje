@@ -1,0 +1,129 @@
+# Conexiones y orden de montaje
+
+Placas: **dos ESP32 DevKit de 38 pines con USB-C** (boya y estación), confirmadas
+con la serigrafía de la placa el 2026-12-11. La asignación de pines es la de
+`firmware_boya/include/config.h` y `firmware_estacion/include/config.h`; si se
+cambia un pin, se cambia allí y aquí en el mismo commit.
+
+Etiquetas: [DATO] hoja de datos o serigrafía; [PROPUESTA] decisión de diseño;
+[VERIFICAR] confirmar con el módulo real.
+
+## Serigrafía de la placa (vista desde abajo)
+
+```
+ lado izquierdo (de arriba a abajo)     lado derecho (de arriba a abajo)
+ GND  P23  P22  TX  RX  P21  GND        3V3  EN  SVP  SVN  P34  P35  P32  P33
+ P19  P18  P5   P17 P16 P4   P0         P25  P26  P27  P14  P12  GND  P13
+ P2   P15  SD1  SD0 CLK                 SD2  SD3  CMD  5V
+```
+
+`P23` = GPIO23, etc. `SVP` = GPIO36, `SVN` = GPIO39.
+
+**Pines que no se usan:**
+- SD0, SD1, SD2, SD3, CLK y CMD van a la memoria flash; tocarlos cuelga la placa.
+- GPIO0, 2, 12 y 15 deciden el modo de arranque. GPIO12 en alto al encender
+  impide arrancar.
+- GPIO34, 35, 36 y 39 son solo entradas, sin resistencias internas. Se reservan
+  para medir la batería.
+- TX y RX (GPIO1 y 3) son el puerto USB con el PC.
+
+## Reglas eléctricas
+
+1. **Todas las tierras unidas** (GND común entre ESP32, módulos y fuente).
+2. **Señales a 3,3 V.** Ningún pin de datos del ESP32 tolera 5 V. [DATO]
+3. **NRF24L01+PA+LNA:** se alimenta con su AMS1117 (entrada 5 V, salida 3,3 V).
+   Lleva un condensador de 100 µF entre VCC y GND, pegado al módulo. El pin 3V3 del
+   ESP32 no basta para los picos de transmisión. [PROPUESTA del documento de hardware]
+4. **No alimentar a la vez por USB y por el pin 5V** si no se sabe si la placa
+   tiene un diodo entre los dos. [VERIFICAR con la placa] En el banco todo va por USB.
+5. Cablear **sin alimentación** y revisar antes de conectar el USB.
+6. La placa de 38 pines cubre todo el ancho de una protoboard. Se usan dos
+   protoboards unidas o cables hembra-hembra.
+
+## Boya
+
+| Módulo | Pin del módulo | ESP32 | Nota |
+|---|---|---|---|
+| **GY-91** (I²C) | VIN | 3V3 | El módulo tiene su propio regulador [VERIFICAR] |
+| | GND | GND | |
+| | SCL | P22 | |
+| | SDA | P21 | |
+| | SAO/SDO | GND | Dirección 0x68 del MPU (`IMU_DIR_I2C`) [VERIFICAR] |
+| | NCS | 3V3 | En alto = modo I²C del MPU [VERIFICAR] |
+| | CSB | 3V3 | En alto = modo I²C del BMP280 [VERIFICAR] |
+| **microSD** (VSPI) | VCC | 5V | El módulo trae regulador de 3,3 V y adaptador de niveles; necesita 5 V [VERIFICAR] |
+| | GND | GND | |
+| | SCK | P18 | |
+| | MISO | P19 | |
+| | MOSI | P23 | |
+| | CS | P5 | |
+| **NRF24L01+PA+LNA** (HSPI) | VCC | salida de su AMS1117 | Entrada del AMS1117 desde 5V; 100 µF en VCC-GND |
+| | GND | GND | |
+| | SCK | P25 | |
+| | MISO | P26 | |
+| | MOSI | P27 | |
+| | CSN | P32 | |
+| | CE | P33 | |
+| | IRQ | — | Sin conectar |
+| **DS1302** (pendiente) | VCC | 3V3 | |
+| | GND | GND | |
+| | CLK/SCLK | P14 | |
+| | DAT/IO | P4 | |
+| | RST/CE | P13 | |
+| **LC76G GNSS** (campo) | VCC | 3V3 o 5V | Rango según la hoja de Waveshare [VERIFICAR] |
+| | GND | GND | |
+| | TX | P16 (RX2) | El TX del GNSS va al RX del ESP32 |
+| | RX | P17 (TX2) | |
+| **Batería** (pendiente) | divisor | P34 | Falta el divisor resistivo; `PIN_VBAT = -1` |
+
+La microSD y el NRF24 van en **buses SPI distintos**. El MISO de muchos módulos
+microSD no se libera cuando su CS está en alto, y dañaría la lectura del NRF24.
+
+### Alimentación de la boya (último paso)
+
+```
+18650 ── BAT del MH-CD42 ── VOUT 5 V ── interruptor ──┬── 5V del ESP32
+                                                      ├── VIN del AMS1117 ── NRF24
+                                                      └── VCC de la microSD
+        VIN del MH-CD42 (5 V): solo para cargar la celda
+```
+
+- El MH-CD42 puede apagar su salida si el consumo es bajo. Antes de sellar el
+  casco hay que medir si se apaga con la boya en reposo. [VERIFICAR]
+- La batería de 9 V **no se usa**: el sistema trabaja a 5 V y 3,3 V. Bajar de
+  9 V con reguladores lineales desperdicia energía, y 250 mAh dan poca autonomía.
+
+## Estación
+
+| Módulo | Pin del módulo | ESP32 | Nota |
+|---|---|---|---|
+| **NRF24L01+PA+LNA** (VSPI) | VCC | salida de su AMS1117 | Igual que en la boya |
+| | GND | GND | |
+| | SCK | P18 | |
+| | MISO | P19 | |
+| | MOSI | P23 | |
+| | CSN | P5 | |
+| | CE | P4 | |
+| **Servo SG92R** | señal (naranja) | P13 | |
+| | + (rojo) | 5V | Mejor desde una fuente de 5 V aparte, con GND común [PROPUESTA] |
+| | − (café) | GND | |
+| **Buzzer pasivo** | + | P27 | Por confirmar si ya se tiene |
+| | − | GND | |
+
+La estación se alimenta por el USB del PC, que también lleva los datos.
+
+## Orden de montaje
+
+Cada paso se prueba con el monitor serie (`pio device monitor`) antes de seguir.
+
+| Paso | Qué | Prueba: líneas esperadas en el monitor |
+|---|---|---|
+| 0 | Boya sin nada conectado, por USB | `I,boya 1 firmware 0.1.0`; IMU, microSD y radio en FALLA; red WiFi `BOYA-01` visible; página `http://192.168.4.1`; la app con `--puerto` recibe líneas `E,…` |
+| 1 | GY-91 | `I,IMU WHO_AM_I=0x71 magnetometro OK` y `I,I2C: 0xc 0x68 0x76`. 0x70 = MPU-6500 sin magnetómetro |
+| 2 | microSD (FAT32) | `I,microSD OK`; una ráfaga corta desde la app crea `R00001.csv`, que se descarga por WiFi |
+| 3 | NRF24 en la boya | `I,radio OK` (el chip responde por SPI) |
+| 4 | Estación: ESP32 y NRF24 | `I,radio OK`; con la boya encendida, líneas `L,…` con `recibidos` en aumento |
+| 5 | Servo y buzzer | Botones de prueba de la pestaña Estación de la app |
+| 6 | DS1302 (próxima semana) | `I,reloj: hora valida` después de *Sincronizar con el PC* |
+| 7 | Batería: MH-CD42, 18650 e interruptor | La boya funciona sin USB y la salida no se apaga en reposo |
+| 8 | LC76G (fase de campo) | Requiere cielo abierto |

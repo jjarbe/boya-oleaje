@@ -30,7 +30,7 @@ actualiza aquí en el mismo commit.
 ## Arquitectura: opción C, híbrida (decidida el 2026-12-10)
 
 ```
-Boya (ESP32 38 pines) ── NRF24 ──► Estación (ESP32 30 pines) ── USB ──► PC con Python (NiceGUI)
+Boya (ESP32 38 pines) ── NRF24 ──► Estación (ESP32 38 pines) ── USB ──► PC con Python (NiceGUI)
  mide a fs fija, marca tiempo,      servo (banderín) + buzzer          procesa Hm0, Tp, θ; guarda CSV;
  guarda CSV en microSD,             falla segura "sin datos"           decide el nivel de alerta;
  envía cada muestra                                                     ├─ navegador del celular/PC: http://IP-del-PC:8080
@@ -54,19 +54,22 @@ Documentos de diseño (Claude Docs):
 
 | Parte | Componente | Notas |
 |---|---|---|
-| Boya | ESP32 DevKit 38 pines (WROOM-32) | Ya disponible |
+| Boya y estación | ESP32 DevKit 38 pines USB-C ×2, placa marcada **ESP32D HW-395 V0.0.3** | **En mano.** Chip ESP32-D0WD sin PSRAM, así que GPIO16 y 17 están libres [VERIFICAR con el nombre del módulo metálico]. Desde el 2026-12-11 la estación también usa la de 38 pines (antes 30). Pines confirmados con la serigrafía |
 | Boya | **GY-91** (MPU-9250 + BMP280), I²C | Sin fusión interna. **Leer WHO_AM_I: 0x71 = MPU-9250; 0x70 = MPU-6500 sin magnetómetro (no sirve para la dirección)**. Remplazó al BNO055, que estaba agotado |
 | Boya | LC76G GNSS (Waveshare WS-24370), UART 115200 | Solo en campo; bajo techo no recibe |
-| Boya | Reloj DS1302 (3 hilos: CE, IO, SCLK) | Deriva más que el DS3231. No se sabe si trae pila de respaldo [VERIFICAR] |
+| Boya | Reloj DS1302 (3 hilos: CE, IO, SCLK) y su pila | **Falta**, llega la semana del 2026-12-14. Deriva más que el DS3231 |
 | Boya | microSD TARUSD-CN-03 (SPI) | Pines sin soldar; confirmar que funciona a 3,3 V. Tarjeta en FAT32 |
 | Boya y estación | NRF24L01+PA+LNA ×2 | Cada uno con AMS1117-3,3 V alimentada desde 5 V y un condensador de 100 µF. Canales altos, 250 kbps |
 | Boya | Celda 18650 EVE 3500 mAh + MH-CD42 (carga y salida de 5 V) | Puede apagarse con consumo bajo: probar antes de sellar. Alternativa: UPS-LIPO-3 |
-| Estación | ESP32 DevKit 30 pines (CH340), servo SG90, buzzer pasivo, cargador USB de 5 V y 2 A o más | En Windows hace falta el driver CH340 |
+| Estación | Servo **SG92R** (llegó en vez del SG90), buzzer pasivo, alimentación por el USB del PC | **Falta el buzzer** (fácil de conseguir) |
+| Extra | Interruptores; batería de 9 V 250 mAh | La de 9 V no se usa (el sistema es de 5 V y 3,3 V) |
 | Pendiente | Divisor resistivo para medir la batería | No está en la lista; `PIN_VBAT = -1` hasta tenerlo |
 
 Canal de oleaje (fase 1): 25 m × 1 m × 1 m, bajo techo, olas de hasta 30 cm, caudal de hasta 90 L/s. Sin GNSS. La estructura metálica distorsiona el norte magnético, así que la dirección se valida relativa al eje del canal. Fase 2: mar (San Andrés, sitio por definir).
 
-La asignación de pines está en los `config.h` y es **[PROPUESTA][VERIFICAR]**: se confirma con el diagrama de cada placa al montar.
+En mano (2026-12-11): condensadores de 100 µF para los NRF24, los dos ESP32, GY-91, microSD, LC76G, los dos NRF24L01+PA+LNA con antena, los dos AMS1117, celda 18650 con portapila, MH-CD42, servo e interruptores.
+
+La asignación de pines está en los `config.h` y el cableado y el orden de montaje en **`docs/conexiones.md`**.
 
 ## Estructura del repositorio
 
@@ -76,7 +79,7 @@ comun/protocolo/protocolo.h   paquetes NRF24 (boya ⇄ estación); fuente única
 firmware_boya/                PlatformIO; include/config.h, src/main.cpp, src/imu_mpu9250.*
 firmware_estacion/            PlatformIO; include/config.h, src/main.cpp
 app/                          Python: boya_app/ (sistema, procesamiento, ui, simulador…), tests/
-docs/                         protocolo.md, arquitectura.md
+docs/                         protocolo.md, arquitectura.md, conexiones.md (pines y orden de montaje)
 ```
 
 ## Versiones fijadas (no cambiarlas sin probar)
