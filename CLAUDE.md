@@ -55,7 +55,8 @@ Documentos de diseño (Claude Docs):
 | Parte | Componente | Notas |
 |---|---|---|
 | Boya y estación | ESP32 DevKit 38 pines USB-C ×2, placa marcada **ESP32D HW-395 V0.0.3** | **En mano.** Chip ESP32-D0WD sin PSRAM, así que GPIO16 y 17 están libres [VERIFICAR con el nombre del módulo metálico]. Desde el 2026-12-11 la estación también usa la de 38 pines (antes 30). Pines confirmados con la serigrafía |
-| Boya | **GY-91** (MPU-9250 + BMP280), I²C | Sin fusión interna. **Leer WHO_AM_I: 0x71 = MPU-9250; 0x70 = MPU-6500 sin magnetómetro (no sirve para la dirección)**. Remplazó al BNO055, que estaba agotado |
+| Boya | **GY-91** (MPU-9250 + BMP280), I²C | Sin fusión interna. **Leer WHO_AM_I: 0x71 = MPU-9250; 0x70 = MPU-6500 sin magnetómetro (no sirve para la dirección)**. Remplazó al BNO055, que estaba agotado. **El de la boya 1 dio 0x70 (MPU-6500)** [DATO, 2026-12-12]: sirve para altura y periodo |
+| Boya | Magnetómetro **GY-273** (I²C), junto al GY-91 | **Por comprar** (2026-12-14), para la dirección. Chip [VERIFICAR]: QMC5883L (0x0D) o HMC5883L (0x1E); necesita driver |
 | Boya | LC76G GNSS (Waveshare WS-24370), UART 115200 | Solo en campo; bajo techo no recibe |
 | Boya | Reloj DS1302 (3 hilos: CE, IO, SCLK) y su pila | **Falta**, llega la semana del 2026-12-14. Deriva más que el DS3231 |
 | Boya | microSD TARUSD-CN-03 (SPI) | Pines sin soldar; confirmar que funciona a 3,3 V. Tarjeta en FAT32 |
@@ -148,7 +149,9 @@ Supuestos e incertidumbres:
 - **Compilado (2026-12-11, Linux):** los dos firmwares con `pio run`, sin errores ni advertencias de `-Wall` y sin cambiar el código. Boya: RAM 15,4 %, flash 69,8 % de la partición de 1,25 MB (deja espacio para OTA). Estación: RAM 6,6 %, flash 21,9 %.
 - **Interfaz (2026-12-11):** menú lateral, tarjetas de Hm0/Tp/θ/nivel, modo claro/oscuro/automático, deslizadores y desplegables, en español. Revisada con capturas en escritorio y celular.
 - **Banco, paso 0 (2026-12-11):** ESP32 de la boya sola por USB (CP2102, chip ESP32-D0WD-V3). Carga, arranque, WiFi `BOYA-01` con su página, app conectada por `--puerto` y comandos aplicados: todo bien. El DS1302 ahora se detecta de verdad (escritura y lectura de su RAM).
-- **Sin probar con hardware:** GY-91, microSD, NRF24, DS1302, servo, buzzer, OTA.
+- **Banco, paso 1 (2026-12-12):** GY-91 en I²C (0x68 y 0x76). WHO_AM_I = 0x70, MPU-6500 sin magnetómetro. Ráfaga de 10 s: 250 muestras a 25,0 Hz, |a| = 0,973 g sin calibrar.
+- **Banco, paso 2 (2026-12-14):** microSD SDHC de 8 GB en FAT32 (usada antes en un celular, con sus carpetas). `microSD OK`; la ráfaga 2 escribió `R00002.csv` (9873 B) y sigue tras reiniciar. Falta probar la descarga por WiFi.
+- **Sin probar con hardware:** NRF24, DS1302, servo, buzzer, OTA, magnetómetro.
 
 ## Próximos pasos (una etiqueta de git por hito)
 
@@ -164,7 +167,7 @@ Supuestos e incertidumbres:
 - Profundidad y rango de periodos del canal, que definen fs, f1, f2 y la duración de la ráfaga en laboratorio.
 - ¿Hay WiFi con internet donde va el PC de la estación? Si no, se usa el celular como punto de acceso.
 - Umbrales H1 y H2; ángulos del servo por banderín; tonos del buzzer.
-- WHO_AM_I real del GY-91; si el DS1302 trae pila; si el TARUSD-CN-03 funciona a 3,3 V.
+- Si el DS1302 trae pila; si el TARUSD-CN-03 funciona a 3,3 V.
 - ¿Conviene hacer la fusión de orientación en la boya? Depende de si fs basta para Madgwick en el PC; se decide con los datos del banco.
 - Divisor para medir la batería: no está comprado.
 

@@ -102,9 +102,28 @@ static bool detectarRtc() {
   return ok;
 }
 
+// Solo lectura: tipo, tamaño, espacio libre y contenido de la raíz de la microSD.
+static void describirSd() {
+  const uint8_t tipo = SD.cardType();
+  const char *nombreTipo = tipo == CARD_MMC ? "MMC" : tipo == CARD_SD ? "SDSC" : tipo == CARD_SDHC ? "SDHC" : "desconocida";
+  info(String("microSD: ") + nombreTipo + ", " + (unsigned long)(SD.cardSize() >> 20) + " MB, libre " +
+       (unsigned long)((SD.totalBytes() - SD.usedBytes()) >> 20) + " MB de " + (unsigned long)(SD.totalBytes() >> 20) + " MB");
+  File raiz = SD.open("/");
+  uint16_t n = 0;
+  for (File f = raiz.openNextFile(); f; f = raiz.openNextFile()) {
+    if (n < 20) info(String("microSD: ") + (f.isDirectory() ? "[carpeta] " : "") + f.name() +
+                     (f.isDirectory() ? String("") : String(" ") + (unsigned long)f.size() + " B"));
+    n++;
+    f.close();
+  }
+  raiz.close();
+  info(String("microSD: ") + n + " elementos en la raiz" + (n > 20 ? " (se muestran 20)" : ""));
+}
+
 // Lista las direcciones que responden en el bus I2C. Con el GY-91 se esperan
-// 0x68 (MPU-9250), 0x76 o 0x77 (BMP280) y 0x0C (AK8963, solo después de
-// activar el bypass en imu.iniciar()). [VERIFICAR con el módulo]
+// 0x68 (MPU-9250 o MPU-6500), 0x76 o 0x77 (BMP280) y 0x0C (AK8963, solo después
+// de activar el bypass en imu.iniciar()). El GY-91 de la boya 1 trae MPU-6500 [DATO].
+
 static void escanearI2C() {
   String s = "I2C:";
   for (uint8_t dir = 1; dir < 127; dir++) {
@@ -351,6 +370,7 @@ void setup() {
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOk = SD.begin(PIN_SD_CS, SPI);
   info(String("microSD ") + (sdOk ? "OK" : "FALLA"));
+  if (sdOk) describirSd();
 
   rtc.Begin();
   if (rtc.GetIsWriteProtected()) rtc.SetIsWriteProtected(false);
