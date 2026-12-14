@@ -97,7 +97,7 @@ cd app && python3.13 -m venv .venv && . .venv/bin/activate && pip install -r req
 cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de ThingSpeak
 python -m boya_app --simulado            # sin hardware; secciones directas: /?seccion=rafagas|estacion|boya|registro
 python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
-python -m pytest                         # 17 pruebas
+python -m pytest                         # 18 pruebas
 
 # Firmware (desde firmware_boya/ o firmware_estacion/)
 pio run                      # compilar

@@ -149,6 +149,9 @@ class Sistema:
         elif isinstance(m, p.Estado):
             self.est.ultimo_estado = m
             self._numero_rafaga = m.rafaga
+            if m.fs_hz > 0:
+                # La boya manda: guarda fs en su memoria y la reporta en cada estado.
+                self.cfg.fs_hz = m.fs_hz
             if self.est.en_rafaga and not (m.banderas & p.Bandera.RAFAGA) and self._buffer:
                 self._cerrar_rafaga()
         elif isinstance(m, p.Enlace):

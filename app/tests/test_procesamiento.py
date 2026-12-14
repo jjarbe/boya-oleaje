@@ -84,6 +84,18 @@ def test_cadena_completa_desde_cuentas(rumbo_boya):
     assert abs(error) < 5.0
 
 
+
+def test_sin_magnetometro_da_altura_y_periodo():
+    """GY-91 con MPU-6500: el magnetómetro envía ceros. Hm0 y Tp salen; θ es NaN."""
+    a_enu = ola_enu(120.0)
+    n = len(a_enu)
+    esc = Escalas()
+    acc_c = np.round((a_enu + [0, 0, G]) / esc.acc)
+    r = procesar_rafaga(acc_c, np.zeros((n, 3)), np.zeros((n, 3)), FS, F1, F2, esc, Calibracion())
+    assert r.hm0 == pytest.approx(2 * np.sqrt(2) * A, rel=0.1)
+    assert r.tp == pytest.approx(T, rel=0.05)
+    assert np.isnan(r.direccion)
+
 def test_declinacion_suma_al_rumbo():
     """Con declinación +10° (norte magnético al este del geográfico) la dirección sube 10°."""
     desde_magnetico = 100.0

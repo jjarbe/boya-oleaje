@@ -186,8 +186,15 @@ def parametros_oleaje(a_enu: np.ndarray, fs: float, f1: float, f2: float,
 
 def procesar_rafaga(acc_c, gir_c, mag_c, fs: float, f1: float, f2: float,
                     esc: Escalas | None = None, cal: Calibracion | None = None,
-                    con_magnetometro: bool = True) -> ResultadoOleaje:
-    """Cadena completa desde cuentas crudas."""
+                    con_magnetometro: bool | None = None) -> ResultadoOleaje:
+    """Cadena completa desde cuentas crudas.
+
+    con_magnetometro=None lo decide con los datos: si el magnetómetro envió solo
+    ceros (p. ej. GY-91 con MPU-6500, sin AK8963), se usa Madgwick IMU y la
+    dirección sale NaN. Con MARG y campo cero, Madgwick da cuaterniones nulos.
+    """
+    if con_magnetometro is None:
+        con_magnetometro = bool(np.any(np.asarray(mag_c) != 0))
     esc = esc or Escalas()
     cal = cal or Calibracion()
     acc, gir, mag = a_unidades(acc_c, gir_c, mag_c, esc, cal)

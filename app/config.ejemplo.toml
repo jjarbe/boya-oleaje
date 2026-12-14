@@ -7,7 +7,7 @@ baudios = 115200
 simulado = false          # true = sin hardware, usa el simulador
 
 [muestreo]
-fs_hz = 20                # [PROVISIONAL] debe coincidir con la boya
+fs_hz = 20                # [PROVISIONAL] valor inicial; la app toma el que reporta la boya
 rafaga_s = 600            # [PROVISIONAL] campo 1200–1800 s; laboratorio por definir
 
 [procesamiento]
