@@ -91,7 +91,18 @@ class Sistema:
             from .simulador import Simulador
             return Simulador(fs_hz=self.cfg.fs_hz)
         import serial
-        return serial.Serial(self.cfg.puerto, self.cfg.baudios, timeout=0.2)
+        # DTR y RTS van al reinicio (EN) y al arranque (GPIO0) del ESP32. Se dejan
+        # en reposo para que la placa quede corriendo su programa. Al abrir, Linux
+        # igual da un pulso y el ESP32 se reinicia (~1 s): es normal y no afecta,
+        # porque las ráfagas se piden después de conectar (HW-395 con CP2102, 2026-12-14).
+        puerto = serial.Serial()
+        puerto.port = self.cfg.puerto
+        puerto.baudrate = self.cfg.baudios
+        puerto.timeout = 0.2
+        puerto.dtr = False
+        puerto.rts = False
+        puerto.open()
+        return puerto
 
     def _bucle_lectura(self) -> None:
         while not self._parar.is_set():

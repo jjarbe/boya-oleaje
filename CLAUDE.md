@@ -151,7 +151,9 @@ Supuestos e incertidumbres:
 - **Banco, paso 0 (2026-12-11):** ESP32 de la boya sola por USB (CP2102, chip ESP32-D0WD-V3). Carga, arranque, WiFi `BOYA-01` con su página, app conectada por `--puerto` y comandos aplicados: todo bien. El DS1302 ahora se detecta de verdad (escritura y lectura de su RAM).
 - **Banco, paso 1 (2026-12-12):** GY-91 en I²C (0x68 y 0x76). WHO_AM_I = 0x70, MPU-6500 sin magnetómetro. Ráfaga de 10 s: 250 muestras a 25,0 Hz, |a| = 0,973 g sin calibrar.
 - **Banco, paso 2 (2026-12-14):** microSD SDHC de 8 GB en FAT32 (usada antes en un celular, con sus carpetas). `microSD OK`; la ráfaga 2 escribió `R00002.csv` (9873 B) y sigue tras reiniciar. Falta probar la descarga por WiFi.
-- **Sin probar con hardware:** NRF24, DS1302, servo, buzzer, OTA, magnetómetro.
+- **Banco, pasos 3 y 4 (2026-12-14):** NRF24 en la boya y en la estación, cada uno con su AMS1117 y 100 µF, a 1-2 m, `RF24_PA_LOW`, canal 108, 250 kbps. Cinco ráfagas de 10 s a 25 Hz, pedidas por el USB de la boya y por radio a través de la estación: 1250 de 1250 muestras, idénticas en la boya y en la estación, y los comandos por ACK se confirman. En una prueba anterior se perdieron 19 de 250 sin causa clara; no se repitió. La estación es la placa con MAC …47:88 y la boya …97:a0.
+- **Puerto serie:** al abrirlo, Linux da un pulso en DTR/RTS y el ESP32 se reinicia (~1 s). Es normal; la app deja DTR y RTS en reposo.
+- **Sin probar con hardware:** DS1302, servo, buzzer, OTA, magnetómetro.
 
 ## Próximos pasos (una etiqueta de git por hito)
 
