@@ -37,6 +37,7 @@ class Bandera(IntFlag):
     RAFAGA = 1 << 4
     WIFI_ACTIVO = 1 << 5
     CMD_RECHAZO = 1 << 6
+    MAG_OK = 1 << 7
 
 
 @dataclass

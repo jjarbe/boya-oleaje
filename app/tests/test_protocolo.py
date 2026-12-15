@@ -20,7 +20,7 @@ def test_version_y_codigos_coinciden_con_el_firmware():
         assert _valor_c(f"CMD_{c.name}") == c.value
     nombres = {"IMU_OK": "EST_IMU_OK", "SD_OK": "EST_SD_OK", "RELOJ_OK": "EST_RELOJ_OK",
                "GNSS_FIX": "EST_GNSS_FIX", "RAFAGA": "EST_RAFAGA", "WIFI_ACTIVO": "EST_WIFI_ACTIVO",
-               "CMD_RECHAZO": "EST_CMD_RECHAZO"}
+               "CMD_RECHAZO": "EST_CMD_RECHAZO", "MAG_OK": "EST_MAG_OK"}
     for b in p.Bandera:
         assert _valor_c(nombres[b.name]) == b.value
 

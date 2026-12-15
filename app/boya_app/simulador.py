@@ -95,7 +95,7 @@ class Simulador:
             self._salida.append(linea)
 
     def _emitir_estado(self):
-        b = Bandera.IMU_OK | Bandera.SD_OK | Bandera.RELOJ_OK
+        b = Bandera.IMU_OK | Bandera.MAG_OK | Bandera.SD_OK | Bandera.RELOJ_OK
         if self._en_rafaga:
             b |= Bandera.RAFAGA
         self._seq += 1

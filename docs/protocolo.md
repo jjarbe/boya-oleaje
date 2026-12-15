@@ -25,7 +25,7 @@ Canal 108, 250 kbps, longitud dinámica, ACK con datos activado, dirección `BOY
 tipo = 2, id_boya, seq, hora_unix (uint32), vbat_mv (uint16), banderas (uint8),
 fs_hz (uint8), rafaga (uint16), ultimo_cmd (uint8).
 
-Banderas: bit 0 IMU_OK, 1 SD_OK, 2 RELOJ_OK, 3 GNSS_FIX, 4 RAFAGA, 5 WIFI_ACTIVO, 6 CMD_RECHAZO.
+Banderas: bit 0 IMU_OK (acelerómetro y giroscopio), 1 SD_OK, 2 RELOJ_OK, 3 GNSS_FIX, 4 RAFAGA, 5 WIFI_ACTIVO, 6 CMD_RECHAZO, 7 MAG_OK (magnetómetro AK8963 o QMC5883P; desde el 2026-12-15, antes IMU_OK lo exigía).
 
 ### Comando (estación → boya, en el ACK), 7 bytes
 

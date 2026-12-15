@@ -291,6 +291,7 @@ def construir(sis: Sistema) -> None:
                             lbl_boya_vacio = ui.label("Sin estado de la boya todavía").classes("text-body2")
                             with ui.grid().classes("grid-cols-2 sm:grid-cols-3 gap-3 q-mt-sm"):
                                 st_imu = _fila_estado("IMU")
+                                st_mag = _fila_estado("Magnetómetro")
                                 st_sd = _fila_estado("microSD")
                                 st_reloj = _fila_estado("Reloj")
                                 st_wifi = _fila_estado("WiFi")
@@ -389,7 +390,7 @@ def construir(sis: Sistema) -> None:
             # boya
             st = e.ultimo_estado
             lbl_boya_vacio.visible = st is None
-            for icono, b in ((st_imu, Bandera.IMU_OK), (st_sd, Bandera.SD_OK), (st_reloj, Bandera.RELOJ_OK),
+            for icono, b in ((st_imu, Bandera.IMU_OK), (st_mag, Bandera.MAG_OK), (st_sd, Bandera.SD_OK), (st_reloj, Bandera.RELOJ_OK),
                              (st_wifi, Bandera.WIFI_ACTIVO), (st_gnss, Bandera.GNSS_FIX), (st_raf, Bandera.RAFAGA)):
                 _poner_estado(icono, None if st is None else _bandera(st, b))
             if st is not None:
