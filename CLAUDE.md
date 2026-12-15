@@ -153,7 +153,19 @@ Supuestos e incertidumbres:
 - **Banco, paso 2 (2026-12-14):** microSD SDHC de 8 GB en FAT32 (usada antes en un celular, con sus carpetas). `microSD OK`; la ráfaga 2 escribió `R00002.csv` (9873 B) y sigue tras reiniciar. Falta probar la descarga por WiFi.
 - **Banco, pasos 3 y 4 (2026-12-14):** NRF24 en la boya y en la estación, cada uno con su AMS1117 y 100 µF, a 1-2 m, `RF24_PA_LOW`, canal 108, 250 kbps. Cinco ráfagas de 10 s a 25 Hz, pedidas por el USB de la boya y por radio a través de la estación: 1250 de 1250 muestras, idénticas en la boya y en la estación, y los comandos por ACK se confirman. En una prueba anterior se perdieron 19 de 250 sin causa clara; no se repitió. La estación es la placa con MAC …47:88 y la boya …97:a0.
 - **Puerto serie:** al abrirlo, Linux da un pulso en DTR/RTS y el ESP32 se reinicia (~1 s). Es normal; la app deja DTR y RTS en reposo.
-- **Sin probar con hardware:** DS1302, servo, buzzer, OTA, magnetómetro.
+- **Banco, paso 5 (2026-12-14):** servo SG92R en la estación (P13, 5V del USB), se mueve con los niveles de prueba de la app. La estación cambia de `/dev/ttyUSB*` al reconectar: identificar las placas por la MAC.
+- **App (2026-12-14):** procesa ráfagas sin magnetómetro (Madgwick IMU, θ vacía) y toma fs de la boya. Ráfaga a mano de 120 s: Hm0 0,039 m, Tp 4,27 s (sin validar).
+- **Banco, paso 7 (en curso, 2026-12-14):** MH-CD42 con la 18650. La celda llegó con 3,48 V y el MH-CD42 cortaba la salida al arrancar el ESP32; se está cargando por VIN con un cargador de 5 V. Interruptor dañado: en el banco se reemplaza por un cable.
+- **Sin probar con hardware:** DS1302, buzzer, OTA, descarga de CSV por WiFi desde el celular, magnetómetro, boya con batería.
+
+### Pendientes inmediatos (al retomar)
+1. Paso 7: terminar la carga (4,1-4,2 V en reposo), soldar cables cortos celda–MH-CD42, boya sin USB: enlace, ráfaga de 60 s y prueba de apagado del MH-CD42 con el WiFi en 0 durante 3 min.
+2. Probar la descarga de `R00002.csv` por WiFi (`BOYA-01`) y la carga por OTA.
+3. Paso 6: DS1302 y su pila (llegan la semana del 2026-12-14).
+4. Compras: GY-273 (magnetómetro), buzzer pasivo, interruptor ≥1 A, resistencias del divisor de batería.
+5. Cambiar la clave `cambiar-esta-clave` del WiFi y OTA y sacarla de los archivos versionados.
+6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
+7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.
 
 ## Próximos pasos (una etiqueta de git por hito)
 
@@ -172,6 +184,7 @@ Supuestos e incertidumbres:
 - Si el DS1302 trae pila; si el TARUSD-CN-03 funciona a 3,3 V.
 - ¿Conviene hacer la fusión de orientación en la boya? Depende de si fs basta para Madgwick en el PC; se decide con los datos del banco.
 - Divisor para medir la batería: no está comprado.
+- Fechas de entrega del PAE y de Instrumentación Virtual.
 
 ## Git
 

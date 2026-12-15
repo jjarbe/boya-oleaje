@@ -90,6 +90,34 @@ microSD no se libera cuando su CS está en alto, y dañaría la lectura del NRF2
 
 - El MH-CD42 puede apagar su salida si el consumo es bajo. Antes de sellar el
   casco hay que medir si se apaga con la boya en reposo. [VERIFICAR]
+
+**Pines del MH-CD42** (serigrafía de la cara de atrás, pines abajo, de izquierda
+a derecha) [DATO, foto del 2026-12-14]. Los tres GND son la misma tierra; se usa
+cada uno con su vecino:
+
+| Posición | Pin | Conexión |
+|---|---|---|
+| 1 | OUT-5V | Interruptor → 5V del ESP32 de la boya |
+| 2 | GND | GND de la protoboard (tierra de la salida) |
+| 3 | BAT | + del portapila (rojo) |
+| 4 | GND | − del portapila (negro) |
+| 5 | GND | GND del cargador (solo para cargar) |
+| 6 | VIN | +5 V del cargador (solo para cargar) |
+
+Botón KEY en el costado: enciende la salida y muestra el nivel en los 4 LEDs.
+
+**Cargar la celda:** cargador de celular de pared de 5 V, con un cable USB cortado
+(rojo +5 V a VIN, negro a GND posición 5; verde y blanco aislados; comprobar la
+polaridad con el multímetro). Para cargar bastan las posiciones 3-4 (celda) y
+5-6 (cargador). No cargar desde el USB del PC ni desde el pin 5V de un ESP32: el
+MH-CD42 pide hasta ~2 A [VERIFICAR].
+
+- Con 3,48 V en la celda, el MH-CD42 cortaba la salida al arrancar el ESP32 (un
+  LED de nivel). Hay que cargarla antes de la prueba con batería.
+- Mientras carga, los LEDs marcaban 75-100 % con la celda casi vacía: probable
+  caída de voltaje en dupont y protoboard entre la celda y BAT, que engaña al
+  módulo y corta la carga antes de tiempo [VERIFICAR midiendo en BAT y en la
+  celda]. Cables celda–módulo cortos, gruesos y soldados.
 - La batería de 9 V **no se usa**: el sistema trabaja a 5 V y 3,3 V. Bajar de
   9 V con reguladores lineales desperdicia energía, y 250 mAh dan poca autonomía.
 
