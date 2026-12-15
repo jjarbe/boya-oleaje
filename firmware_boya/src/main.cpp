@@ -26,9 +26,11 @@
 #include "config.h"
 #include "protocolo.h"
 #include "imu_mpu9250.h"
+#include "mag_qmc5883p.h"
 
 // ---------------------------------------------------------------- Objetos
 static ImuMpu9250 imu;
+static MagQmc5883p magExt;  // GY-273; si responde, sus datos remplazan al AK8963
 static SPIClass spiNrf(HSPI);
 static RF24 radio(PIN_NRF_CE, PIN_NRF_CSN);
 static ThreeWire cablesRtc(PIN_RTC_IO, PIN_RTC_SCLK, PIN_RTC_CE);
@@ -38,6 +40,7 @@ static Preferences prefs;
 
 // ---------------------------------------------------------------- Estado
 static bool sdOk = false, rtcOk = false, radioOk = false;
+static uint32_t fallasRadio = 0;  // envíos sin acuse (sin estación o radio fallando)
 static uint8_t fsHz = FS_HZ_DEFECTO;
 static uint16_t numRafaga = 0;
 static bool enRafaga = false;
@@ -72,7 +75,8 @@ static uint16_t leerVbatMv() {
 
 static uint8_t banderas() {
   uint8_t b = 0;
-  if (imu.ok() && imu.magOk()) b |= EST_IMU_OK;
+  if (imu.ok()) b |= EST_IMU_OK;
+  if (imu.magOk() || magExt.ok()) b |= EST_MAG_OK;
   if (sdOk) b |= EST_SD_OK;
   if (rtcOk) b |= EST_RELOJ_OK;
   // EST_GNSS_FIX: pendiente (fase de campo)
@@ -122,7 +126,8 @@ static void describirSd() {
 
 // Lista las direcciones que responden en el bus I2C. Con el GY-91 se esperan
 // 0x68 (MPU-9250 o MPU-6500), 0x76 o 0x77 (BMP280) y 0x0C (AK8963, solo después
-// de activar el bypass en imu.iniciar()). El GY-91 de la boya 1 trae MPU-6500 [DATO].
+// de activar el bypass en imu.iniciar()). El GY-91 de la boya 1 trae MPU-6500 [DATO];
+// el GY-273 (QMC5883P) responde en 0x2C.
 
 static void escanearI2C() {
   String s = "I2C:";
@@ -177,7 +182,15 @@ static void aplicarComando(const Comando &c) {
 // Envía por radio y, si la estación devolvió un comando en el ACK, lo aplica.
 static bool enviarRadio(const void *datos, uint8_t largo) {
   if (!radioOk) return false;
-  bool entregado = radio.write(datos, largo);
+  // No se usa radio.write(): en RF24 1.6.2, si el NRF24 nunca termina el envío
+  // (CE o alimentación del módulo fallando), errHandler() revisa el puntero
+  // doRecovery en vez de su valor y write() queda en un ciclo infinito; la boya
+  // se congela (visto el 2026-12-15). writeFast + txStandBy(0) hace un solo
+  // envío con los reintentos automáticos, igual que write(), pero con un tiempo
+  // máximo de ~95 ms.
+  bool entregado = radio.writeFast(datos, largo) && radio.txStandBy(0);
+  radio.clearStatusFlags();
+  if (!entregado) fallasRadio++;
   if (entregado && radio.available()) {
     uint8_t n = radio.getDynamicPayloadSize();
     if (n == sizeof(Comando)) {
@@ -219,9 +232,10 @@ static void iniciarRafaga(uint32_t segundos) {
     snprintf(nombre, sizeof(nombre), "/R%05u.csv", numRafaga);
     archivo = SD.open(nombre, FILE_WRITE);
     if (archivo) {
-      archivo.printf("# boya=%d,fw=%s,protocolo=%d,fs_hz=%u,acc_g=%d,gir_dps=%d,inicio_unix=%lu,rafaga=%u,who_am_i=0x%02X\n",
+      archivo.printf("# boya=%d,fw=%s,protocolo=%d,fs_hz=%u,acc_g=%d,gir_dps=%d,inicio_unix=%lu,rafaga=%u,who_am_i=0x%02X,mag=%s\n",
                      ID_BOYA, VERSION_FIRMWARE, PROTOCOLO_VERSION, fsHz, IMU_RANGO_ACC_G,
-                     IMU_RANGO_GIR_DPS, (unsigned long)horaUnix(), numRafaga, imu.whoAmI());
+                     IMU_RANGO_GIR_DPS, (unsigned long)horaUnix(), numRafaga, imu.whoAmI(),
+                     magExt.ok() ? "qmc5883p" : (imu.magOk() ? "ak8963" : "ninguno"));
       archivo.println("t_ms,ax,ay,az,gx,gy,gz,mx,my,mz");
     } else {
       info("no se pudo crear el archivo de la ráfaga");
@@ -245,6 +259,7 @@ static void detenerRafaga() {
 static void tomarMuestra() {
   LecturaImu l;
   if (!imu.leer(l)) return;
+  if (magExt.ok()) magExt.leer(l.mag);
   uint32_t t = millis() - t0RafagaMs;
 
   if (archivo) {
@@ -272,7 +287,7 @@ static void paginaEstado() {
   String h = "<html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
              "<title>Boya</title></head><body style='font-family:sans-serif'>";
   h += "<h2>Boya " + String(ID_BOYA) + " &middot; firmware " + VERSION_FIRMWARE + "</h2><ul>";
-  h += "<li>IMU: WHO_AM_I 0x" + String(imu.whoAmI(), HEX) + (imu.magOk() ? ", magnetómetro OK" : ", SIN magnetómetro") + "</li>";
+  h += "<li>IMU: WHO_AM_I 0x" + String(imu.whoAmI(), HEX) + (magExt.ok() ? ", magnetómetro QMC5883P OK" : imu.magOk() ? ", magnetómetro AK8963 OK" : ", SIN magnetómetro") + "</li>";
   h += "<li>microSD: " + String(sdOk ? "OK" : "falla") + "</li>";
   h += "<li>Reloj (hora Unix): " + String(horaUnix()) + "</li>";
   h += "<li>Radio: " + String(radioOk ? "OK" : "falla") + "</li>";
@@ -364,7 +379,11 @@ void setup() {
   Wire.setClock(400000);
   imu.iniciar(Wire, IMU_DIR_I2C, IMU_RANGO_ACC_G, IMU_RANGO_GIR_DPS, IMU_DLPF_CFG);
   info(String("IMU WHO_AM_I=0x") + String(imu.whoAmI(), HEX) + (imu.magOk() ? " magnetometro OK" : " SIN magnetometro"));
-  if (imu.whoAmI() == 0x70) info("ATENCION: es un MPU-6500, no sirve para la direccion");
+  if (imu.whoAmI() == 0x70) info("ATENCION: es un MPU-6500, sin magnetometro interno");
+  magExt.iniciar(Wire, MAG_QMC_DIR_I2C, MAG_QMC_CTRL1, MAG_QMC_CTRL2);
+  info(magExt.ok() ? String("magnetometro QMC5883P OK (0x2c)")
+                   : String("magnetometro QMC5883P no detectado (chip id 0x") + String(magExt.chipId(), HEX) + ")");
+  if (!imu.magOk() && !magExt.ok()) info("ATENCION: sin magnetometro, no hay direccion");
   escanearI2C();
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);

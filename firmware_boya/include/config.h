@@ -61,6 +61,12 @@
 #define IMU_DLPF_CFG       5          // filtro interno: giroscopio ~10 Hz, acelerómetro ~10 Hz [PROPUESTA]
                                       // debe quedar por debajo de fs/2
 
+// Magnetómetro externo GY-273 con QMC5883P (el GY-91 de la boya 1 trae MPU-6500,
+// sin AK8963). Hoja de datos QST QMC5883P Rev. C [DATO].
+#define MAG_QMC_DIR_I2C    0x2C       // dirección por defecto del QMC5883P [DATO]; confirmada con el escaneo
+#define MAG_QMC_CTRL1      0xC9       // OSR2=8, OSR1=8, ODR=100 Hz, modo normal [PROPUESTA]
+#define MAG_QMC_CTRL2      0x08       // set/reset activo, rango ±8 G -> 3750 cuentas/G [DATO] [PROPUESTA el rango]
+
 // ---------------------------------------------------------------- Muestreo
 #define FS_HZ_DEFECTO      20         // [PROVISIONAL] depende de los periodos del canal
 #define FS_HZ_MIN          5

@@ -22,13 +22,14 @@ enum TipoPaquete : uint8_t {
 
 // Banderas de estado (PaqueteEstado.banderas)
 enum BanderaEstado : uint8_t {
-  EST_IMU_OK      = 1 << 0,
+  EST_IMU_OK      = 1 << 0,  // acelerómetro y giroscopio responden
   EST_SD_OK       = 1 << 1,
   EST_RELOJ_OK    = 1 << 2,
   EST_GNSS_FIX    = 1 << 3,
   EST_RAFAGA      = 1 << 4,  // ráfaga en curso
   EST_WIFI_ACTIVO = 1 << 5,  // WiFi de mantenimiento encendido
   EST_CMD_RECHAZO = 1 << 6,  // el último comando se rechazó (fuera de rango)
+  EST_MAG_OK      = 1 << 7,  // hay magnetómetro (AK8963 interno o QMC5883P externo)
 };
 
 // Códigos de comando (Comando.codigo)

@@ -44,7 +44,14 @@ bool ImuMpu9250::iniciar(TwoWire &bus, uint8_t direccion, uint8_t rango_acc_g,
   ok_ = false;
   mag_ok_ = false;
 
-  if (!leerBytes(dir_, R_WHO_AM_I, 1, &who_am_i_)) return false;
+  // Hasta 3 intentos: con el GY-273 en el bus, la primera lectura tras el arranque
+  // fallaba (Error -1) aunque las siguientes salen bien (diagnóstico del 2026-12-15).
+  bool leido = false;
+  for (int i = 0; i < 3 && !leido; i++) {
+    leido = leerBytes(dir_, R_WHO_AM_I, 1, &who_am_i_);
+    if (!leido) delay(10);
+  }
+  if (!leido) return false;
 
   escribir(dir_, R_PWR_MGMT_1, 0x80);  // reinicio
   delay(100);
