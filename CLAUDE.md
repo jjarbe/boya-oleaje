@@ -162,7 +162,7 @@ Supuestos e incertidumbres:
 1. Paso 7: terminar la carga (4,1-4,2 V en reposo), soldar cables cortos celda–MH-CD42, boya sin USB: enlace, ráfaga de 60 s y prueba de apagado del MH-CD42 con el WiFi en 0 durante 3 min.
 2. Probar la descarga de `R00002.csv` por WiFi (`BOYA-01`) y la carga por OTA.
 3. Paso 6: DS1302 y su pila (llegan la semana del 2026-12-14).
-4. Compras: GY-273 (magnetómetro), buzzer pasivo, interruptor ≥1 A, resistencias del divisor de batería.
+4. Compras: GY-273 (magnetómetro), buzzer pasivo, interruptor ≥1 A, divisor de batería (2 × 100 kΩ 1 % + 100 nF: BAT del MH-CD42 → GPIO34, 1:2) [PROPUESTA]. Placa de expansión con borneras para el casco: SCREW-ESP32-DEV38 (acepta filas a 23 y 25,5 mm; medir la HW-395), más conectores de palanca para repartir 5V y GND.
 5. Cambiar la clave `cambiar-esta-clave` del WiFi y OTA y sacarla de los archivos versionados.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
 7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.
