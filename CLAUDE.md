@@ -56,7 +56,8 @@ Documentos de diseño (Claude Docs):
 |---|---|---|
 | Boya y estación | ESP32 DevKit 38 pines USB-C ×2, placa marcada **ESP32D HW-395 V0.0.3** | **En mano.** Chip ESP32-D0WD sin PSRAM, así que GPIO16 y 17 están libres [VERIFICAR con el nombre del módulo metálico]. Desde el 2026-12-11 la estación también usa la de 38 pines (antes 30). Pines confirmados con la serigrafía |
 | Boya | **GY-91** (MPU-9250 + BMP280), I²C | Sin fusión interna. **Leer WHO_AM_I: 0x71 = MPU-9250; 0x70 = MPU-6500 sin magnetómetro (no sirve para la dirección)**. Remplazó al BNO055, que estaba agotado. **El de la boya 1 dio 0x70 (MPU-6500)** [DATO, 2026-12-12]: sirve para altura y periodo |
-| Boya | Magnetómetro **GY-273** (I²C), junto al GY-91 | **Por comprar** (2026-12-14), para la dirección. Chip [VERIFICAR]: QMC5883L (0x0D) o HMC5883L (0x1E); necesita driver |
+| Boya | Magnetómetro **GY-273** (I²C), junto al GY-91 | **En mano** (2026-12-15). Chip **QMC5883P**, dirección 0x2C, CHIPID 0x80 [DATO]. Driver propio `mag_qmc5883p.*`, ±8 G → 3750 cuentas/G (0,0267 µT/cuenta) |
+| Boya | Placa de borneras **SCREW-ESP32-DEV38** | **En mano** (2026-12-16); la HW-395 encaja. Lectura de la placa en `docs/conexiones.md` |
 | Boya | LC76G GNSS (Waveshare WS-24370), UART 115200 | Solo en campo; bajo techo no recibe |
 | Boya | Reloj DS1302 (3 hilos: CE, IO, SCLK) y su pila | **Falta**, llega la semana del 2026-12-14. Deriva más que el DS3231 |
 | Boya | microSD TARUSD-CN-03 (SPI) | Pines sin soldar; confirmar que funciona a 3,3 V. Tarjeta en FAT32 |
@@ -129,6 +130,7 @@ sudo usermod -aG dialout $USER
 
 1. Cuentas a unidades: ±2 g → 16384 cuentas/g; ±250 °/s → 131 cuentas/(°/s); AK8963 a 0,15 µT/cuenta.
 2. Ejes del AK8963 a ejes del acelerómetro: x_acc = y_mag, y_acc = x_mag, z_acc = −z_mag [VERIFICAR con el módulo].
+   **Pendiente:** la boya 1 usa el QMC5883P del GY-273; la app aún aplica la escala y los ejes del AK8963, así que θ no es válida. Falta saber cómo se monta el GY-273 respecto al GY-91.
 3. Calibración: sesgos, hierro duro y blando, en `app/calibracion.json`. Todavía no existe; los valores son neutros.
 4. Orientación: Madgwick MARG de `ahrs`, en el marco Norte-Oeste-Arriba (verificado con un test), y paso a Este-Norte-Arriba más la declinación.
 5. Welch: S_ηη(f) = S_az(f)/(2πf)⁴ en [f1, f2]; m0 = ∫S_ηη df; **Hm0 = 4√m0**; **Tp = 1/fp**.
@@ -156,13 +158,17 @@ Supuestos e incertidumbres:
 - **Banco, paso 5 (2026-12-14):** servo SG92R en la estación (P13, 5V del USB), se mueve con los niveles de prueba de la app. La estación cambia de `/dev/ttyUSB*` al reconectar: identificar las placas por la MAC.
 - **App (2026-12-14):** procesa ráfagas sin magnetómetro (Madgwick IMU, θ vacía) y toma fs de la boya. Ráfaga a mano de 120 s: Hm0 0,039 m, Tp 4,27 s (sin validar).
 - **Banco, paso 7 (en curso, 2026-12-14):** MH-CD42 con la 18650. La celda llegó con 3,48 V y el MH-CD42 cortaba la salida al arrancar el ESP32; se está cargando por VIN con un cargador de 5 V. Interruptor dañado: en el banco se reemplaza por un cable.
-- **Sin probar con hardware:** DS1302, buzzer, OTA, descarga de CSV por WiFi desde el celular, magnetómetro, boya con batería.
+- **Magnetómetro (2026-12-15, rama `magnetometro`):** GY-273 = QMC5883P en 0x2C, bandera MAG_OK (bit 7). En reposo |B| ≈ 90 µT sin calibrar (alto: metal o corrientes cerca) [VERIFICAR].
+- **Radio (2026-12-15):** RF24 1.6.2 tiene un error (`errHandler` revisa el puntero y no su valor) y `write()` se queda en un bucle si la transmisión no termina; con un cable flojo del NRF24 congelaba la boya. Se usa `writeFast` + `txStandBy(0)`, acotado a ~95 ms. Si la radio falla, fs baja (síntoma). Con el NRF24 bien conectado: 250/250 muestras a 25,00 Hz.
+- **Sin probar con hardware:** DS1302, buzzer, OTA, descarga de CSV por WiFi desde el celular, dirección con el magnetómetro, boya con batería.
 
 ### Pendientes inmediatos (al retomar)
+0. Reconectar todo en la placa de borneras (tabla en `docs/conexiones.md`), primero continuidad 3V3/5V/GND con el multímetro, y probar por partes: I²C → microSD → NRF24.
 1. Paso 7: terminar la carga (4,1-4,2 V en reposo), soldar cables cortos celda–MH-CD42, boya sin USB: enlace, ráfaga de 60 s y prueba de apagado del MH-CD42 con el WiFi en 0 durante 3 min.
 2. Probar la descarga de `R00002.csv` por WiFi (`BOYA-01`) y la carga por OTA.
 3. Paso 6: DS1302 y su pila (llegan la semana del 2026-12-14).
-4. Compras: GY-273 (magnetómetro), buzzer pasivo, interruptor ≥1 A, divisor de batería (2 × 100 kΩ 1 % + 100 nF: BAT del MH-CD42 → GPIO34, 1:2) [PROPUESTA]. Placa de expansión con borneras para el casco: SCREW-ESP32-DEV38 (acepta filas a 23 y 25,5 mm; medir la HW-395), más conectores de palanca para repartir 5V y GND.
+4. Compras: buzzer pasivo, interruptor ≥1 A, divisor de batería (2 × 100 kΩ 1 % + 100 nF: BAT del MH-CD42 → GPIO34, 1:2) [PROPUESTA]. Conectores de palanca para repartir 5V y GND si hacen falta.
+8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
 5. Cambiar la clave `cambiar-esta-clave` del WiFi y OTA y sacarla de los archivos versionados.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
 7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.

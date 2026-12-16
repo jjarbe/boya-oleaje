@@ -27,6 +27,25 @@ Etiquetas: [DATO] hoja de datos o serigrafía; [PROPUESTA] decisión de diseño;
   para medir la batería.
 - TX y RX (GPIO1 y 3) son el puerto USB con el PC.
 
+## Placa de borneras de la boya (SCREW-ESP32-DEV38, en mano desde el 2026-12-16)
+
+Vista con el USB-C del ESP32 hacia la derecha [DATO, serigrafía, foto del 2026-12-16].
+La HW-395 entra en la placa y su serigrafía coincide con la de las borneras.
+
+```
+ fila de arriba:  GND 23 22 TX RX 21 GND 19 18 5 17 16 4 0 2 15 D1 D0 CLK
+ fila de abajo:   3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND 13 D2 D3 CMD 5V
+```
+
+- Cada pin sale dos veces: en la bornera de tornillo y en la fila de headers
+  hembra negra que está junto al ESP32. Así un pin puede llevar dos cables (I²C).
+- Bloques de headers 2×3: los dos de la izquierda son **3V3 | GND** y los dos de
+  la derecha **5V | GND** (3 pines de cada uno por bloque), con el nombre al
+  lado de su columna. Son extensiones de los pines 3V3, 5V y GND del ESP32
+  [VERIFICAR con el multímetro en continuidad, sin alimentación].
+- 3V3 sale del regulador del propio ESP32: solo para módulos de poco consumo
+  (GY-91, GY-273, DS1302). El NRF24 sigue con su AMS1117 desde 5V.
+
 ## Reglas eléctricas
 
 1. **Todas las tierras unidas** (GND común entre ESP32, módulos y fuente).
@@ -51,6 +70,11 @@ Etiquetas: [DATO] hoja de datos o serigrafía; [PROPUESTA] decisión de diseño;
 | | SAO/SDO | GND | Dirección 0x68 del MPU (`IMU_DIR_I2C`) [VERIFICAR] |
 | | NCS | 3V3 | En alto = modo I²C del MPU [VERIFICAR] |
 | | CSB | 3V3 | En alto = modo I²C del BMP280 [VERIFICAR] |
+| **GY-273** (QMC5883P, I²C 0x2C) | VCC | 3V3 | Chip confirmado: CHIPID 0x80 [DATO, 2026-12-15] |
+| | GND | GND | |
+| | SCL | P22 | Mismo bus que el GY-91 |
+| | SDA | P21 | |
+| | DRDY | — | Sin conectar |
 | **microSD** (VSPI) | VCC | 5V | El módulo trae regulador de 3,3 V y adaptador de niveles; necesita 5 V [VERIFICAR] |
 | | GND | GND | |
 | | SCK | P18 | |
