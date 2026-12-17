@@ -57,7 +57,7 @@
 <circle cx="70.39" cy="89.21" r="0.7" fill="#d33a2c"/>
 <circle cx="74.89" cy="88.49" r="0.55" fill="#d33a2c"/>
 <text x="79.54" y="105.54" text-anchor="middle" font-size="3.4" font-weight="700" fill="#d33a2c">PELIGRO</text>
-<text x="79.54" y="109.14" text-anchor="middle" font-size="2.5" fill="#1d2733">Hm0 ≥ 0,20 m</text>
+<text x="79.54" y="109.14" text-anchor="middle" font-size="2.5" fill="#1d2733">oleaje alto</text>
 <line x1="56.56" y1="79.56" x2="50.20" y2="73.20" stroke="#1d2733" stroke-width="0.7" stroke-linecap="round"/><path d="M50.20,73.20 L48.57,79.35 L54.44,77.44 Z" fill="#d33a2c" stroke="#1d2733" stroke-width="0.35" stroke-linejoin="round"/>
 <line x1="64.69" y1="87.69" x2="59.75" y2="82.75" stroke="white" stroke-width="1.1"/>
 <circle cx="62.22" cy="85.22" r="3.1" fill="white" stroke="#d33a2c" stroke-width="0.5"/>
@@ -65,7 +65,7 @@
 <path d="M98.50,79.90 q1.08,-3.52 2.17,0 t2.17,0 q1.08,-3.52 2.17,0 t2.17,0 q1.08,-3.52 2.17,0 t2.17,0" fill="none" stroke="#e0a800" stroke-width="1.1" stroke-linecap="round" opacity="1"/>
 <path d="M98.50,84.50 q1.08,-3.52 2.17,0 t2.17,0 q1.08,-3.52 2.17,0 t2.17,0 q1.08,-3.52 2.17,0 t2.17,0" fill="none" stroke="#e0a800" stroke-width="0.8" stroke-linecap="round" opacity="0.55"/>
 <text x="105.00" y="95.00" text-anchor="middle" font-size="3.4" font-weight="700" fill="#e0a800">PRECAUCIÓN</text>
-<text x="105.00" y="98.60" text-anchor="middle" font-size="2.5" fill="#1d2733">0,05 – 0,20 m</text>
+<text x="105.00" y="98.60" text-anchor="middle" font-size="2.5" fill="#1d2733">oleaje moderado</text>
 <line x1="105.00" y1="59.50" x2="105.00" y2="50.50" stroke="#1d2733" stroke-width="0.7" stroke-linecap="round"/><path d="M105.00,50.50 L99.50,53.70 L105.00,56.50 Z" fill="#e0a800" stroke="#1d2733" stroke-width="0.35" stroke-linejoin="round"/>
 <line x1="105.00" y1="71.00" x2="105.00" y2="64.00" stroke="white" stroke-width="1.1"/>
 <circle cx="105.00" cy="67.50" r="3.1" fill="white" stroke="#e0a800" stroke-width="0.5"/>
@@ -73,7 +73,7 @@
 <path d="M129.61,93.39 q1.08,-1.60 2.17,0 t2.17,0 q1.08,-1.60 2.17,0 t2.17,0 q1.08,-1.60 2.17,0 t2.17,0" fill="none" stroke="#1f9d55" stroke-width="1.1" stroke-linecap="round" opacity="1"/>
 <path d="M129.61,96.79 q1.08,-1.60 2.17,0 t2.17,0 q1.08,-1.60 2.17,0 t2.17,0 q1.08,-1.60 2.17,0 t2.17,0" fill="none" stroke="#1f9d55" stroke-width="0.8" stroke-linecap="round" opacity="0.55"/>
 <text x="130.46" y="105.54" text-anchor="middle" font-size="3.4" font-weight="700" fill="#1f9d55">CALMA</text>
-<text x="130.46" y="109.14" text-anchor="middle" font-size="2.5" fill="#1d2733">Hm0 &lt; 0,05 m</text>
+<text x="130.46" y="109.14" text-anchor="middle" font-size="2.5" fill="#1d2733">oleaje bajo</text>
 <line x1="153.44" y1="79.56" x2="159.80" y2="73.20" stroke="#1d2733" stroke-width="0.7" stroke-linecap="round"/><path d="M159.80,73.20 L153.65,71.57 L155.56,77.44 Z" fill="#1f9d55" stroke="#1d2733" stroke-width="0.35" stroke-linejoin="round"/>
 <line x1="145.31" y1="87.69" x2="150.25" y2="82.75" stroke="white" stroke-width="1.1"/>
 <circle cx="147.78" cy="85.22" r="3.1" fill="white" stroke="#1f9d55" stroke-width="0.5"/>
@@ -96,24 +96,24 @@
 <line x1="28" y1="182.5" x2="28" y2="174.8" stroke="#1d2733" stroke-width="0.6"/><path d="M28,174.8 L34,176.6 L28,178.4 Z" fill="#d33a2c" stroke="#1d2733" stroke-width="0.3"/>
 <text x="38" y="177.6" font-size="3.4" font-weight="700" fill="#d33a2c">PELIGRO</text>
 <text x="38" y="181.8" font-size="2.6" fill="#1d2733">Rojo · banderín a 45°</text>
-<text x="92" y="177.6" font-size="3.1" font-weight="700" fill="#1d2733">Hm0 ≥ 0,20 m</text>
-<text x="92" y="181.8" font-size="2.5" fill="#1d2733" opacity="0.75">olas regulares de H ≥ 0,14 m</text>
+<text x="92" y="177.6" font-size="3.1" font-weight="700" fill="#1d2733">Hm0 ≥ H2</text>
+<text x="92" y="181.8" font-size="2.5" fill="#1d2733" opacity="0.75">oleaje alto: el banderín sube al máximo de alerta</text>
 <text x="186" y="179.8" text-anchor="end" font-size="3" fill="#1d2733">♪ 2500 Hz</text>
 <rect x="20" y="186" width="170" height="11" rx="2.2" fill="#fdf1cc"/>
 <rect x="20" y="186" width="3" height="11" rx="1" fill="#e0a800"/>
 <line x1="28" y1="195.5" x2="28" y2="187.8" stroke="#1d2733" stroke-width="0.6"/><path d="M28,187.8 L34,189.6 L28,191.4 Z" fill="#e0a800" stroke="#1d2733" stroke-width="0.3"/>
 <text x="38" y="190.6" font-size="3.4" font-weight="700" fill="#e0a800">PRECAUCIÓN</text>
 <text x="38" y="194.8" font-size="2.6" fill="#1d2733">Amarillo · banderín a 90°</text>
-<text x="92" y="190.6" font-size="3.1" font-weight="700" fill="#1d2733">0,05 m ≤ Hm0 &lt; 0,20 m</text>
-<text x="92" y="194.8" font-size="2.5" fill="#1d2733" opacity="0.75">H entre 0,04 y 0,14 m</text>
+<text x="92" y="190.6" font-size="3.1" font-weight="700" fill="#1d2733">H1 ≤ Hm0 &lt; H2</text>
+<text x="92" y="194.8" font-size="2.5" fill="#1d2733" opacity="0.75">oleaje moderado</text>
 <text x="186" y="192.8" text-anchor="end" font-size="3" fill="#1d2733">♪ 1500 Hz</text>
 <rect x="20" y="199" width="170" height="11" rx="2.2" fill="#d9f2e3"/>
 <rect x="20" y="199" width="3" height="11" rx="1" fill="#1f9d55"/>
 <line x1="28" y1="208.5" x2="28" y2="200.8" stroke="#1d2733" stroke-width="0.6"/><path d="M28,200.8 L34,202.6 L28,204.4 Z" fill="#1f9d55" stroke="#1d2733" stroke-width="0.3"/>
 <text x="38" y="203.6" font-size="3.4" font-weight="700" fill="#1f9d55">CALMA</text>
 <text x="38" y="207.8" font-size="2.6" fill="#1d2733">Verde · banderín a 135°</text>
-<text x="92" y="203.6" font-size="3.1" font-weight="700" fill="#1d2733">Hm0 &lt; 0,05 m</text>
-<text x="92" y="207.8" font-size="2.5" fill="#1d2733" opacity="0.75">H &lt; 0,04 m</text>
+<text x="92" y="203.6" font-size="3.1" font-weight="700" fill="#1d2733">Hm0 &lt; H1</text>
+<text x="92" y="207.8" font-size="2.5" fill="#1d2733" opacity="0.75">oleaje bajo o calma</text>
 <text x="186" y="205.8" text-anchor="end" font-size="3" fill="#1d2733">♪ 1000 Hz</text>
 <rect x="20" y="212" width="170" height="11" rx="2.2" fill="#e6e8eb"/>
 <rect x="20" y="212" width="3" height="11" rx="1" fill="#7d8590"/>
@@ -123,10 +123,10 @@
 <text x="92" y="216.6" font-size="3.1" font-weight="700" fill="#1d2733">sin datos de la boya o del PC</text>
 <text x="92" y="220.8" font-size="2.5" fill="#1d2733" opacity="0.75">falla segura: se queda quieto y en silencio</text>
 <text x="186" y="218.8" text-anchor="end" font-size="3" fill="#1d2733">silencio</text>
-<text x="22" y="230.0" font-size="2.6" fill="#1d2733" opacity="0.8">El buzzer da un pitido de 370 ms cada 3 s con el tono del nivel.</text>
-<text x="22" y="234.6" font-size="2.6" fill="#1d2733" opacity="0.8">Hm0 = 4·√m0, altura significante espectral de la última ráfaga. Para olas regulares Hm0 ≈ 1,41·H.</text>
-<text x="22" y="239.2" font-size="2.6" fill="#1d2733" opacity="0.8">El nivel se actualiza al terminar de procesar cada ráfaga; los umbrales se cambian en la app (Estación → Umbrales de alerta).</text>
-<text x="22" y="243.8" font-size="2.6" fill="#1d2733" opacity="0.8">Si los umbrales o los ángulos cambian, volver a generar con docs/dial_servo/generar_dial.py.</text>
+<text x="22" y="230.0" font-size="2.6" fill="#1d2733" opacity="0.8">El buzzer da un pitido de 370 ms cada 2,8 s con el tono del nivel.</text>
+<text x="22" y="234.6" font-size="2.6" fill="#1d2733" opacity="0.8">Hm0 = 4·√m0: altura significante espectral de la última ráfaga.</text>
+<text x="22" y="239.2" font-size="2.6" fill="#1d2733" opacity="0.8">H1 y H2 son los umbrales de alerta; se ajustan en la app (Estación → Umbrales de alerta).</text>
+<text x="22" y="243.8" font-size="2.6" fill="#1d2733" opacity="0.8">El nivel se actualiza al terminar de procesar cada ráfaga.</text>
 <line x1="22" y1="284" x2="72" y2="284" stroke="#1d2733" stroke-width="0.6"/>
 <line x1="22" y1="282.5" x2="22" y2="285.5" stroke="#1d2733" stroke-width="0.6"/>
 <line x1="72" y1="282.5" x2="72" y2="285.5" stroke="#1d2733" stroke-width="0.6"/>

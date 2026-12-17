@@ -1,22 +1,21 @@
 """Genera el dial imprimible del banderín (servo) de la estación: dial_servo.svg y su espejo.
 
 Uso (desde la raíz del repositorio):
-    python docs/dial_servo/generar_dial.py                       # umbrales de app/config.toml
-    python docs/dial_servo/generar_dial.py --h1 0.08 --h2 0.15   # otros umbrales
+    python docs/dial_servo/generar_dial.py
     python docs/dial_servo/generar_dial.py --angulos 180 135 90 45
 Luego, para PDF o PNG:  inkscape dial_servo.svg --export-type=pdf
 
+No lleva los valores de los umbrales (cambian con las pruebas): solo H1 y H2.
 Las medidas del SVG están en milímetros: imprimir al 100 % (sin "ajustar a la página")
 y comprobar con la barra de 50 mm.
 Los ángulos por defecto son los que la estación tiene guardados (línea K del 2026-12-17):
-Sin datos 180°, Verde 135°, Amarillo 90°, Rojo 45°.
+Sin datos 180°, Verde 135°, Amarillo 90°, Rojo 45°; buzzer 1000/1500/2500 Hz, 370 ms cada 2,8 s.
 """
 
 from __future__ import annotations
 
 import argparse
 import math
-import tomllib
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -106,7 +105,7 @@ def banderin(cx, cy, r, ang, espejo, color):
             f'fill="{color}" stroke="{TINTA}" stroke-width="0.35" stroke-linejoin="round"/>')
 
 
-def dial(angulos, h1, h2, tonos, cada_ms, pitido_ms, espejo=False) -> str:
+def dial(angulos, tonos, cada_ms, pitido_ms, espejo=False) -> str:
     W, H = 210, 297
     cx, cy = 105, 128
     R_INT, R_EXT = 24, 64
@@ -156,7 +155,7 @@ def dial(angulos, h1, h2, tonos, cada_ms, pitido_ms, espejo=False) -> str:
                  f'opacity="0.6">{a}°</text>')
 
     # ---- iconos, nombres y rangos dentro de cada sector
-    rangos = {0: "sin señal", 1: f"Hm0 < {coma(h1)} m", 2: f"{coma(h1)} – {coma(h2)} m", 3: f"Hm0 ≥ {coma(h2)} m"}
+    rangos = {0: "sin señal", 1: "oleaje bajo", 2: "oleaje moderado", 3: "oleaje alto"}
     for n, a1, a2 in limites:
         _, titulo, color, _ = NIVELES[n]
         am = angulos[n]
@@ -195,10 +194,9 @@ def dial(angulos, h1, h2, tonos, cada_ms, pitido_ms, espejo=False) -> str:
     # ---- leyenda
     y0 = 166
     e.append(f'<text x="22" y="{y0}" font-size="4.2" font-weight="700" fill="{TINTA}">Qué indica cada posición</text>')
-    filas = [(3, f"Hm0 ≥ {coma(h2)} m", f"olas regulares de H ≥ {coma(h2 / math.sqrt(2))} m", tonos[2]),
-             (2, f"{coma(h1)} m ≤ Hm0 < {coma(h2)} m", f"H entre {coma(h1 / math.sqrt(2))} y {coma(h2 / math.sqrt(2))} m",
-              tonos[1]),
-             (1, f"Hm0 < {coma(h1)} m", f"H < {coma(h1 / math.sqrt(2))} m", tonos[0]),
+    filas = [(3, "Hm0 ≥ H2", "oleaje alto: el banderín sube al máximo de alerta", tonos[2]),
+             (2, "H1 ≤ Hm0 < H2", "oleaje moderado", tonos[1]),
+             (1, "Hm0 < H1", "oleaje bajo o calma", tonos[0]),
              (0, "sin datos de la boya o del PC", "falla segura: se queda quieto y en silencio", 0)]
     for i, (n, rango, equiv, tono) in enumerate(filas):
         y = y0 + 7 + i * 13
@@ -220,10 +218,9 @@ def dial(angulos, h1, h2, tonos, cada_ms, pitido_ms, espejo=False) -> str:
     yn = y0 + 7 + 4 * 13 + 5
     notas = [f"El buzzer da un pitido de {pitido_ms} ms cada {coma(cada_ms / 1000, 0 if cada_ms % 1000 == 0 else 1)} s "
              f"con el tono del nivel.",
-             "Hm0 = 4·√m0, altura significante espectral de la última ráfaga. Para olas regulares Hm0 ≈ 1,41·H.",
-             "El nivel se actualiza al terminar de procesar cada ráfaga; los umbrales se cambian en la app "
-             "(Estación → Umbrales de alerta).",
-             "Si los umbrales o los ángulos cambian, volver a generar con docs/dial_servo/generar_dial.py."]
+             "Hm0 = 4·√m0: altura significante espectral de la última ráfaga.",
+             "H1 y H2 son los umbrales de alerta; se ajustan en la app (Estación → Umbrales de alerta).",
+             "El nivel se actualiza al terminar de procesar cada ráfaga."]
     for i, t in enumerate(notas):
         e.append(f'<text x="22" y="{yn + i * 4.6}" font-size="2.6" fill="{TINTA}" opacity="0.8">{t}</text>')
 
@@ -250,24 +247,14 @@ def _escapar_textos(svg: str) -> str:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--h1", type=float)
-    ap.add_argument("--h2", type=float)
     ap.add_argument("--angulos", type=int, nargs=4, default=[180, 135, 90, 45],
                     help="Sin datos, Verde, Amarillo, Rojo (°)")
     ap.add_argument("--tonos", type=int, nargs=3, default=[1000, 1500, 2500], help="Verde, Amarillo, Rojo (Hz)")
-    ap.add_argument("--cada_ms", type=int, default=3000)
+    ap.add_argument("--cada_ms", type=int, default=2800)
     ap.add_argument("--pitido_ms", type=int, default=370)
     a = ap.parse_args()
-    h1, h2 = a.h1, a.h2
-    if h1 is None or h2 is None:
-        cfg = RAIZ / "app" / "config.toml"
-        al = tomllib.loads(cfg.read_text()).get("alerta", {}) if cfg.exists() else {}
-        h1 = al.get("h1", math.nan) if h1 is None else h1
-        h2 = al.get("h2", math.nan) if h2 is None else h2
-    if not (0 < h1 < h2):
-        raise SystemExit(f"Umbrales no válidos (H1 = {h1}, H2 = {h2}): fíjelos en la app o con --h1 --h2")
     for espejo, nombre in ((False, "dial_servo.svg"), (True, "dial_servo_espejo.svg")):
-        (SALIDA / nombre).write_text(_escapar_textos(dial(a.angulos, h1, h2, a.tonos, a.cada_ms, a.pitido_ms, espejo)),
+        (SALIDA / nombre).write_text(_escapar_textos(dial(a.angulos, a.tonos, a.cada_ms, a.pitido_ms, espejo)),
                                      encoding="utf-8")
         print("Escrito", SALIDA / nombre)
 
