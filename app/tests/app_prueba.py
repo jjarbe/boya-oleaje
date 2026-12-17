@@ -23,6 +23,7 @@ cfg.simulado = True
 cfg.rafaga_s = 120
 cfg.h1, cfg.h2 = 0.1, 0.3
 cfg.carpeta_datos = pathlib.Path(tempfile.mkdtemp())
+cfg.ts_activo, cfg.ts_clave, cfg.ts_canal = False, "", ""  # sin depender del config.toml real
 cfg.ruta = None  # la prueba no debe escribir umbrales en el config.toml real
 sis = Sistema(cfg)
 sis.iniciar()

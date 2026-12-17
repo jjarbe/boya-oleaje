@@ -58,7 +58,7 @@ class ThingSpeak:
 
     # ------------------------------------------------ configuración
     def configurar(self, clave: str, activo: bool, canal: str | None = None) -> None:
-        self.clave = (clave or "").strip()
+        self.clave = "".join((clave or "").split())  # sin espacios (copiados por error)
         self.activo = bool(activo) and bool(self.clave)
         if canal is not None:
             self.canal = str(canal).strip()

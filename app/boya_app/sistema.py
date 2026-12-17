@@ -245,7 +245,10 @@ class Sistema:
 
     def configurar_thingspeak(self, clave: str, activo: bool, canal: str = "") -> None:
         """Clave de escritura, activo y Channel ID; se guardan en config.toml ([thingspeak])."""
-        clave, canal = (clave or "").strip(), str(canal or "").strip()
+        # Al copiar la clave suelen colarse espacios (2026-12-17: dio HTTP 400). Se quitan todos.
+        clave, canal = "".join((clave or "").split()), "".join(str(canal or "").split())
+        if clave and not clave.isalnum():
+            raise ValueError("la Write API Key solo lleva letras y números")
         if activo and not clave:
             raise ValueError("para activar ThingSpeak falta la clave de escritura (Write API Key)")
         if canal and not canal.isdigit():

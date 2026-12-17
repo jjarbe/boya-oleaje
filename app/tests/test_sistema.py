@@ -128,7 +128,9 @@ def test_configurar_thingspeak_guarda_en_config(tmp_path):
         sis.configurar_thingspeak("", True)
     with pytest.raises(ValueError, match="número"):
         sis.configurar_thingspeak("ABC", True, "canal-1")
-    sis.configurar_thingspeak("ABC123", True, "987654")
+    with pytest.raises(ValueError, match="letras y números"):
+        sis.configurar_thingspeak("ABC-123", True)
+    sis.configurar_thingspeak(" ABC 1 23 ", True, "987654")
     ts = tomllib.loads(ruta.read_text())["thingspeak"]
     assert ts["activo"] is True and ts["clave_escritura"] == "ABC123" and ts["canal"] == "987654"
     assert sis.nube.activo and sis.nube.enlace_canal.endswith("/987654")
