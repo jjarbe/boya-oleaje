@@ -69,3 +69,37 @@ def test_calibrar_sesgo_con_la_ultima_rafaga(tmp_path):
     x[:, 4] = np.round(np.deg2rad(20) * np.sin(np.arange(1500) / 5) / Escalas().gir)  # se movió
     with pytest.raises(ValueError, match="no estaba quieta"):
         sis.calibrar_sesgo_giro()
+
+
+def test_umbrales_se_guardan_y_recalculan_el_nivel(tmp_path):
+    import math
+    import shutil
+    import tomllib
+    from types import SimpleNamespace
+    from boya_app.sistema import Resultado
+    ruta = tmp_path / "config.toml"
+    shutil.copy(config.RAIZ_APP / "config.ejemplo.toml", ruta)
+    cfg = config.cargar(ruta)
+    sis = Sistema(cfg)
+    oleaje = SimpleNamespace(hm0=0.15)
+    sis.est.resultados.insert(0, Resultado(3, "", oleaje, 0.0, True, "x.csv", 0))
+    assert sis.fijar_umbrales(0.10, 0.20) == 2
+    assert sis.est.nivel == 2
+    d = tomllib.loads(ruta.read_text())
+    assert d["alerta"] == {"h1": 0.1, "h2": 0.2}
+    assert "[thingspeak]" in ruta.read_text()  # el resto del archivo sigue igual
+    assert sis.fijar_umbrales(0.05, 0.12) == 3
+    assert sis.fijar_umbrales(math.nan, math.nan) == 0
+    assert math.isnan(tomllib.loads(ruta.read_text())["alerta"]["h1"])
+    for malos in [(0.2, 0.1), (0, 0.1), (0.1, math.nan), (0.1, 9)]:
+        with pytest.raises(ValueError):
+            sis.fijar_umbrales(*malos)
+
+
+def test_guardar_umbrales_agrega_la_seccion_si_falta(tmp_path):
+    import tomllib
+    ruta = tmp_path / "config.toml"
+    ruta.write_text('[conexion]\npuerto = "/dev/ttyUSB0"\n')
+    config.guardar_umbrales(ruta, 0.1, 0.25)
+    d = tomllib.loads(ruta.read_text())
+    assert d["alerta"] == {"h1": 0.1, "h2": 0.25} and d["conexion"]["puerto"] == "/dev/ttyUSB0"

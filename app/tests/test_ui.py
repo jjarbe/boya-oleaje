@@ -38,3 +38,15 @@ def test_ajustes_de_la_estacion_en_la_interfaz():
             await user.should_see("Verde 1000 Hz", retries=5)
 
     asyncio.run(flujo())
+
+
+def test_umbrales_en_la_interfaz():
+    async def flujo():
+        async with user_simulation(main_file=APP) as user:
+            await user.open("/?seccion=estacion")
+            await user.should_see("Umbrales de alerta")
+            await user.should_see("Aplicados: H1 = 0.1 m, H2 = 0.3 m")
+            user.find("Sin umbrales").click()
+            await user.should_see("Aplicados: sin umbrales", retries=10)
+
+    asyncio.run(flujo())

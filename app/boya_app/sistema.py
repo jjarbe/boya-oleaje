@@ -15,13 +15,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import protocolo as p
-from .config import Config
+from .config import Config, guardar_umbrales
 from .nube import ThingSpeak
 from .procesamiento import ResultadoOleaje, procesar_rafaga, sesgo_giro_en_reposo, texto_direccion
 from .registro import a_rejilla_uniforme, anotar_resultado, guardar_calibracion, guardar_rafaga, leer_rafaga
 
 log = logging.getLogger(__name__)
 
+UMBRAL_MAX_M = 5.0    # límite de cordura para H1 y H2
 MAX_FALTANTES = 0.10  # más de 10 % de muestras perdidas: resultado no confiable
 
 
@@ -201,6 +202,28 @@ class Sistema:
 
     def wifi_mantenimiento(self, minutos: int) -> None:
         self.comando(p.Codigo.WIFI_MANT, minutos)
+
+    def fijar_umbrales(self, h1: float, h2: float) -> int:
+        """Cambia H1 y H2 (m, sobre Hm0), los guarda en config.toml y recalcula el nivel
+        con la última ráfaga confiable, así el banderín cambia de una vez.
+        Ambos NaN = sin umbrales (nivel 0). ValueError si no cumplen 0 < H1 < H2 ≤ 5 m."""
+        h1, h2 = float(h1), float(h2)
+        if not (math.isnan(h1) and math.isnan(h2)):
+            if not (0 < h1 < h2 <= UMBRAL_MAX_M):
+                raise ValueError(f"debe cumplirse 0 < H1 < H2 ≤ {UMBRAL_MAX_M:g} m (H1 = {h1:g}, H2 = {h2:g})")
+        self.cfg.h1, self.cfg.h2 = h1, h2
+        guardado = ""
+        if self.cfg.ruta is not None and self.cfg.ruta.name == "config.toml":
+            guardar_umbrales(self.cfg.ruta, h1, h2)
+            guardado = " y guardados en config.toml"
+        ultimo = next((x for x in self.est.resultados if x.confiable), None)
+        nivel = nivel_alerta(ultimo.oleaje.hm0, h1, h2) if ultimo else 0
+        if ultimo:
+            ultimo.nivel = nivel
+        self.est.nivel = nivel
+        self._msg(f"Umbrales H1 = {h1:g} m, H2 = {h2:g} m aplicados{guardado}; nivel {nivel}"
+                  + (f" con la ráfaga {ultimo.rafaga} (Hm0 = {ultimo.oleaje.hm0:.3f} m)" if ultimo else ""))
+        return nivel
 
     def probar_nivel(self, nivel: int, segundos: float = 10) -> None:
         self.est.nivel_prueba = nivel

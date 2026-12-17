@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,6 +37,7 @@ class Config:
     ts_intervalo_s: int = 20
     puerto_web: int = 8080
     carpeta_datos: Path = field(default_factory=lambda: RAIZ_APP / "datos")
+    ruta: Path | None = None  # archivo del que se cargó
 
     @property
     def escalas(self) -> Escalas:
@@ -64,6 +66,7 @@ def cargar(ruta: Path | None = None) -> Config:
             ruta = RAIZ_APP / "config.ejemplo.toml"
     d = tomllib.loads(Path(ruta).read_text())
     c = Config()
+    c.ruta = Path(ruta)
     con, mue, pro, ale, ts, web = (d.get(k, {}) for k in
                                    ("conexion", "muestreo", "procesamiento", "alerta", "thingspeak", "web"))
     c.puerto = con.get("puerto", c.puerto)
@@ -84,3 +87,35 @@ def cargar(ruta: Path | None = None) -> Config:
     c.ts_intervalo_s = ts.get("intervalo_min_s", c.ts_intervalo_s)
     c.puerto_web = web.get("puerto", c.puerto_web)
     return c
+
+
+def _toml_float(x: float) -> str:
+    return "nan" if math.isnan(x) else f"{x:g}"
+
+
+def guardar_umbrales(ruta: Path, h1: float, h2: float) -> None:
+    """Reescribe solo las líneas h1 y h2 de [alerta] en config.toml; conserva el resto
+    (comentarios y claves). Si faltan, las agrega a la sección (o crea la sección)."""
+    lineas = Path(ruta).read_text().splitlines()
+    seccion, en_alerta, fin_alerta, hechas = None, False, None, set()
+    for i, linea in enumerate(lineas):
+        m = re.match(r"\s*\[([^\]]+)\]", linea)
+        if m:
+            seccion = m.group(1).strip()
+            if seccion == "alerta":
+                fin_alerta = i + 1
+            continue
+        if seccion == "alerta":
+            fin_alerta = i + 1 if linea.strip() else fin_alerta
+            m = re.match(r"(\s*)(h1|h2)(\s*=\s*)([^#]*?)(\s*#.*)?$", linea)
+            if m:
+                valor = _toml_float(h1 if m.group(2) == "h1" else h2)
+                lineas[i] = f"{m.group(1)}{m.group(2)}{m.group(3)}{valor}{m.group(5) or ''}"
+                hechas.add(m.group(2))
+    faltan = [f"{k} = {_toml_float(v)}" for k, v in (("h1", h1), ("h2", h2)) if k not in hechas]
+    if faltan:
+        if fin_alerta is None:
+            lineas += ["", "[alerta]"]
+            fin_alerta = len(lineas)
+        lineas[fin_alerta:fin_alerta] = faltan
+    Path(ruta).write_text("\n".join(lineas) + "\n")

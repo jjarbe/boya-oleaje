@@ -169,7 +169,7 @@ def construir(sis: Sistema) -> None:
             with ui.column().classes("px-4 gap-1 text-caption opacity-70"):
                 ui.label("Conexión: " + ("simulador" if cfg.simulado else cfg.puerto))
                 ui.label(f"Banda: {cfg.f1}–{cfg.f2} Hz")
-                ui.label(f"Umbrales: H1 = {cfg.h1} m, H2 = {cfg.h2} m")
+                lbl_umbrales_menu = ui.label()
 
         # ------------------------------------------------ tarjetas de resumen
         with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-4"):
@@ -291,9 +291,54 @@ def construir(sis: Sistema) -> None:
                             for n in range(4):
                                 ui.button(NOMBRE_NIVEL[n], icon=ICONO_NIVEL[n], color=COLOR_NIVEL[n],
                                           on_click=lambda n=n: sis.probar_nivel(n, sl_prueba.value))
-                        ui.label(f"Umbrales sobre Hm0: H1 = {cfg.h1} m, H2 = {cfg.h2} m. Se cambian en "
-                                 "config.toml; nan = sin definir, y el nivel queda en «Sin datos».") \
-                            .classes("text-caption opacity-70 q-mt-sm")
+                        ui.label("Fuera de la prueba, el nivel lo decide Hm0 de la última ráfaga con los "
+                                 "umbrales de abajo.").classes("text-caption opacity-70 q-mt-sm")
+
+                    with ui.card().classes("tarjeta w-full q-mt-md").props("flat bordered"):
+                        _seccion("Umbrales de alerta", "tune",
+                                 "sobre Hm0; se guardan en config.toml y el nivel se recalcula al aplicar")
+                        with ui.row().classes("w-full items-start gap-4"):
+                            num_h1 = ui.number("H1: verde → amarillo", min=0, max=5, step=0.01, precision=3,
+                                               suffix="m").classes("w-48")
+                            num_h2 = ui.number("H2: amarillo → rojo", min=0, max=5, step=0.01, precision=3,
+                                               suffix="m").classes("w-48")
+                            with ui.column().classes("gap-1"):
+                                ui.button("Aplicar y guardar", icon="save",
+                                          on_click=lambda: _aplicar_umbrales(num_h1.value, num_h2.value))
+                                ui.button("Sin umbrales", icon="block",
+                                          on_click=lambda: _aplicar_umbrales(math.nan, math.nan)).props("flat dense")
+                        lbl_umbrales = ui.label().classes("text-body2 q-mt-sm")
+                        lbl_equiv = ui.label().classes("text-caption opacity-70")
+                        ui.label("Verde si Hm0 < H1, amarillo si H1 ≤ Hm0 < H2, rojo si Hm0 ≥ H2. Con olas "
+                                 "regulares Hm0 ≈ 1,41·H: ponga H1 entre el Hm0 de las olas pequeñas y el de las "
+                                 "medianas, y H2 entre las medianas y las grandes.").classes("text-caption opacity-70")
+
+                    def _aplicar_umbrales(h1, h2):
+                        try:
+                            n = sis.fijar_umbrales(math.nan if h1 is None else h1, math.nan if h2 is None else h2)
+                            ui.notify(f"Umbrales aplicados: nivel {NOMBRE_NIVEL[n]}", type="positive")
+                        except (ValueError, TypeError) as err:
+                            ui.notify(f"No se aplicó: {err}", type="negative")
+                        _mostrar_umbrales()
+
+                    def _mostrar_umbrales():
+                        sin = math.isnan(cfg.h1) or math.isnan(cfg.h2)
+                        num_h1.value = None if sin else cfg.h1
+                        num_h2.value = None if sin else cfg.h2
+                        texto = "sin umbrales" if sin else f"H1 = {cfg.h1:g} m, H2 = {cfg.h2:g} m"
+                        lbl_umbrales.text = f"Aplicados: {texto}"
+                        lbl_umbrales_menu.text = f"Umbrales: {texto}"
+
+                    def _equivalencia():
+                        partes = [f"{nombre} = {v:g} m de Hm0 ≈ olas regulares de H = {v / 1.414:.3f} m"
+                                  for nombre, v in (("H1", num_h1.value), ("H2", num_h2.value))
+                                  if v is not None and not math.isnan(v)]
+                        lbl_equiv.text = " · ".join(partes)
+
+                    num_h1.on_value_change(lambda _: _equivalencia())
+                    num_h2.on_value_change(lambda _: _equivalencia())
+                    _mostrar_umbrales()
+                    _equivalencia()
 
                     def _enviar(funcion, *args):
                         try:

@@ -98,7 +98,7 @@ cd app && python3.13 -m venv .venv && . .venv/bin/activate && pip install -r req
 cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de ThingSpeak
 python -m boya_app --simulado            # sin hardware; secciones directas: /?seccion=rafagas|estacion|boya|registro
 python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
-python -m pytest                         # 47 pruebas
+python -m pytest                         # 50 pruebas
 
 # Firmware (desde firmware_boya/ o firmware_estacion/)
 pio run                      # compilar
@@ -189,6 +189,7 @@ Supuestos e incertidumbres:
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
 5. App (rama `ajustes-procesamiento`): H y T por cruce por cero, Welch más largo, sesgo del giro y rumbos: hecho, falta probarlo con la boya.
+   Umbrales H1 y H2 editables en la app (Estación → Umbrales de alerta): se guardan en `config.toml` y recalculan el nivel con la última ráfaga.
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
 7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.
