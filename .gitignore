@@ -22,3 +22,7 @@ app/datos/*
 # Archivos que la extensión de PlatformIO genera en cada firmware (rutas locales)
 firmware_*/.vscode/
 firmware_*/.gitignore
+
+# Claves de la boya (plantillas: *.ejemplo.*)
+firmware_boya/include/secretos.h
+firmware_boya/secretos.ini

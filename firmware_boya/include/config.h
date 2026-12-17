@@ -87,6 +87,11 @@
 // Red propia de la boya (punto de acceso) para: estado, descargar CSV y
 // actualizar el firmware por OTA sin abrir el casco.
 #define WIFI_AP_SSID       "BOYA-01"
-#define WIFI_AP_CLAVE      "cambiar-esta-clave"   // mínimo 8 caracteres; cambiar antes de usar
 #define WIFI_MIN_AL_ENCENDER 10       // minutos activo después de encender [PROPUESTA]
-#define OTA_CLAVE          "cambiar-esta-clave"
+// Claves (WIFI_AP_CLAVE, OTA_CLAVE): en secretos.h, que no se sube al repositorio.
+#if __has_include("secretos.h")
+#include "secretos.h"
+#else
+#warning "Falta include/secretos.h: se usan las claves de ejemplo (copiar secretos.ejemplo.h)"
+#include "secretos.ejemplo.h"
+#endif

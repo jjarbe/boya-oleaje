@@ -104,7 +104,13 @@ python -m pytest                         # 22 pruebas
 pio run                      # compilar
 pio run -t upload            # cargar por USB
 pio device monitor           # ver el puerto serie
-pio run -e ota -t upload     # boya por WiFi (conectado a la red BOYA-01)
+# OTA (boya por WiFi). La red BOYA-01 no tiene internet y `pio run -e ota -t upload`
+# falla con HTTPClientError: compilar CON internet y cargar con espota.py.
+pio run -e ota                                   # 1. con internet
+#                                                  2. conectarse a BOYA-01 (WiFi activo 10 min al encender, o desde la app)
+~/.platformio/penv/bin/python ~/.platformio/packages/framework-arduinoespressif32/tools/espota.py \
+  -i 192.168.4.1 -p 3232 --auth=<OTA_CLAVE> -f .pio/build/ota/firmware.bin
+# Claves: firmware_boya/include/secretos.h y secretos.ini (no se suben; plantillas *.ejemplo.*)
 
 # Si pio run falla con "No module named 'intelhex'" (esptool 4.9 de espressif32 6.12.0):
 ~/.platformio/penv/bin/python -m pip install intelhex
@@ -163,15 +169,16 @@ Supuestos e incertidumbres:
 - **Placa de borneras (2026-12-17):** boya rearmada en la SCREW-ESP32-DEV38: GY-91, GY-273, microSD y NRF24 bien; ráfaga de 10 s con 250/250 a 25 Hz; \|B\| ≈ 43 µT en reposo. Interruptor instalado entre OUT-5V del MH-CD42 y el 5V: apagado cuando la boya va por USB.
 - **Estación completa (2026-12-17, rama `ajustes-estacion`):** enlace 250/250 con 0 perdidos; servo y buzzer pasivo (P27) suenan y se mueven con los tres niveles; el buzzer suena suave. Ángulos, tonos, intervalo y duración se ajustan desde la app (pestaña Estación) y la estación los guarda en su NVS (líneas `K`, `A`, `P`, `B`, `T`, ver docs/protocolo.md); probado que sobreviven a un reinicio.
 - **App de la estación (2026-12-17):** calibración del servo y ajustes del buzzer probados por el usuario en la app: bien.
-- **Sin probar con hardware:** OTA, descarga de CSV por WiFi desde el celular, dirección con el magnetómetro.
+- **OTA y descarga por WiFi (2026-12-17):** con la boya en batería, el PC conectado a `BOYA-01` descargó `R00019.csv` (76 KB) y cargó el firmware por OTA (espota.py); la boya reinició y siguió transmitiendo. Las claves salieron del repositorio (`secretos.h`, `secretos.ini`) y la boya ya tiene claves nuevas: la vieja se rechaza.
+- **Apagado sin explicar (2026-12-17):** después de la prueba de 3 min, la boya en batería dejó de transmitir y hubo que volver a encenderla. Causa sin confirmar (¿corte del MH-CD42 por bajo consumo, celda baja o interruptor?) [VERIFICAR antes de sellar].
+- **Sin probar con hardware:** descarga de CSV desde el celular, dirección con el magnetómetro.
 
 ### Pendientes inmediatos (al retomar)
 1. Paso 7: hecho en banco. Queda medir la autonomía (horas con la celda llena) y repetir la prueba de apagado con la boya cerrada.
-2. Probar la descarga de `R00002.csv` por WiFi (`BOYA-01`) y la carga por OTA.
+2. Descarga de CSV desde el celular (desde el PC ya funciona). Averiguar el apagado de la boya en batería.
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
-5. Cambiar la clave `cambiar-esta-clave` del WiFi y OTA y sacarla de los archivos versionados.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
 7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.
 
