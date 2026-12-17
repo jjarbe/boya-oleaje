@@ -59,7 +59,7 @@ Documentos de diseño (Claude Docs):
 | Boya | Magnetómetro **GY-273** (I²C), junto al GY-91 | **En mano** (2026-12-15). Chip **QMC5883P**, dirección 0x2C, CHIPID 0x80 [DATO]. Driver propio `mag_qmc5883p.*`, ±8 G → 3750 cuentas/G (0,0267 µT/cuenta) |
 | Boya | Placa de borneras **SCREW-ESP32-DEV38** | **En mano** (2026-12-16); la HW-395 encaja. Lectura de la placa en `docs/conexiones.md` |
 | Boya | LC76G GNSS (Waveshare WS-24370), UART 115200 | Solo en campo; bajo techo no recibe |
-| Boya | Reloj DS1302 (3 hilos: CE, IO, SCLK) y su pila | **Falta**, llega la semana del 2026-12-14. Deriva más que el DS3231 |
+| Boya | Reloj DS1302 (3 hilos: CE, IO, SCLK) y su pila | **Descartado por ahora** (2026-12-17): no se consiguió. El código y los pines (P14, P4, P13) se conservan para ponerlo en el futuro. Deriva más que el DS3231 |
 | Boya | microSD TARUSD-CN-03 (SPI) | Pines sin soldar; confirmar que funciona a 3,3 V. Tarjeta en FAT32 |
 | Boya y estación | NRF24L01+PA+LNA ×2 | Cada uno con AMS1117-3,3 V alimentada desde 5 V y un condensador de 100 µF. Canales altos, 250 kbps |
 | Boya | Celda 18650 EVE 3500 mAh + MH-CD42 (carga y salida de 5 V) | Puede apagarse con consumo bajo: probar antes de sellar. Alternativa: UPS-LIPO-3 |
@@ -162,12 +162,13 @@ Supuestos e incertidumbres:
 - **Radio (2026-12-15):** RF24 1.6.2 tiene un error (`errHandler` revisa el puntero y no su valor) y `write()` se queda en un bucle si la transmisión no termina; con un cable flojo del NRF24 congelaba la boya. Se usa `writeFast` + `txStandBy(0)`, acotado a ~95 ms. Si la radio falla, fs baja (síntoma). Con el NRF24 bien conectado: 250/250 muestras a 25,00 Hz.
 - **Placa de borneras (2026-12-17):** boya rearmada en la SCREW-ESP32-DEV38: GY-91, GY-273, microSD y NRF24 bien; ráfaga de 10 s con 250/250 a 25 Hz; \|B\| ≈ 43 µT en reposo. Interruptor instalado entre OUT-5V del MH-CD42 y el 5V: apagado cuando la boya va por USB.
 - **Estación completa (2026-12-17, rama `ajustes-estacion`):** enlace 250/250 con 0 perdidos; servo y buzzer pasivo (P27) suenan y se mueven con los tres niveles; el buzzer suena suave. Ángulos, tonos, intervalo y duración se ajustan desde la app (pestaña Estación) y la estación los guarda en su NVS (líneas `K`, `A`, `P`, `B`, `T`, ver docs/protocolo.md); probado que sobreviven a un reinicio.
-- **Sin probar con hardware:** DS1302, OTA, descarga de CSV por WiFi desde el celular, dirección con el magnetómetro, boya con batería.
+- **App de la estación (2026-12-17):** calibración del servo y ajustes del buzzer probados por el usuario en la app: bien.
+- **Sin probar con hardware:** OTA, descarga de CSV por WiFi desde el celular, dirección con el magnetómetro, boya con batería.
 
 ### Pendientes inmediatos (al retomar)
 1. Paso 7: terminar la carga (4,1-4,2 V en reposo), soldar cables cortos celda–MH-CD42, boya sin USB: enlace, ráfaga de 60 s y prueba de apagado del MH-CD42 con el WiFi en 0 durante 3 min.
 2. Probar la descarga de `R00002.csv` por WiFi (`BOYA-01`) y la carga por OTA.
-3. Paso 6: DS1302 y su pila (llegan la semana del 2026-12-14).
+3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. Compras: divisor de batería (2 × 100 kΩ 1 % + 100 nF: BAT del MH-CD42 → GPIO34, 1:2) [PROPUESTA]. Conectores de palanca para repartir 5V y GND si hacen falta.
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
 5. Cambiar la clave `cambiar-esta-clave` del WiFi y OTA y sacarla de los archivos versionados.
