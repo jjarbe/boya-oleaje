@@ -34,14 +34,26 @@
 #define SERVO_PULSO_MIN_US 500
 #define SERVO_PULSO_MAX_US 2400
 // Ángulo del servo para cada nivel: 0 sin datos, 1 verde, 2 amarillo, 3 rojo.
-// [PROVISIONAL] se miden al montar los banderines.
+// Valores de fábrica: la app los cambia (línea A) y la estación los guarda en
+// su memoria (NVS). [PROVISIONAL] se miden al montar los banderines.
 static const int ANGULO_NIVEL[4] = {0, 45, 90, 135};
+// Al calibrar, la posición de prueba (línea P) se mantiene este tiempo y luego
+// el servo vuelve al ángulo del nivel. [PROPUESTA]
+#define SERVO_PRUEBA_MS    30000
 
 // ---------------------------------------------------------------- Buzzer pasivo
-// Tono por nivel (Hz). 0 = silencio. [PROVISIONAL]
+// Valores de fábrica; la app los cambia (línea B) y se guardan en la NVS.
+// Tono por nivel (Hz). 0 = silencio; el nivel 0 (sin datos) siempre calla. [PROVISIONAL]
 static const int TONO_NIVEL_HZ[4] = {0, 1000, 1500, 2500};
 #define BUZZER_PITIDO_MS   200
 #define BUZZER_CADA_MS     5000
+// Límites que acepta la estación [PROPUESTA]
+#define TONO_MIN_HZ        50
+#define TONO_MAX_HZ        10000
+#define PITIDO_MIN_MS      20
+#define PITIDO_MAX_MS      5000
+#define CADA_MIN_MS        300
+#define CADA_MAX_MS        600000
 
 // ---------------------------------------------------------------- Falla segura
 // Si pasa este tiempo sin datos de la boya o sin nivel del PC, se pasa a

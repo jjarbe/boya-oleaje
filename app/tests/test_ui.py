@@ -26,3 +26,15 @@ def test_rafaga_completa_desde_la_interfaz():
             raise AssertionError("no apareció el resultado de la ráfaga")
 
     asyncio.run(flujo())
+
+
+def test_ajustes_de_la_estacion_en_la_interfaz():
+    async def flujo():
+        async with user_simulation(main_file=APP) as user:
+            await user.open("/?seccion=estacion")
+            await user.should_see("Calibrar banderín (servo)")
+            # la app pide los ajustes (K) y muestra los de fábrica del simulador
+            await user.should_see("Guardado en la estación: Sin datos 0°", retries=50)
+            await user.should_see("Verde 1000 Hz", retries=5)
+
+    asyncio.run(flujo())

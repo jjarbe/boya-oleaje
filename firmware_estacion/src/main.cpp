@@ -5,10 +5,13 @@
 // - Recibe del PC el nivel de alerta y mueve el servo (banderín) y el buzzer.
 // - Recibe del PC comandos para la boya y se los entrega en el ACK del NRF24.
 // - Falla segura: sin datos de la boya o sin nivel del PC -> nivel 0.
+// - Ángulos del servo y tonos del buzzer ajustables desde la app; se guardan
+//   en la memoria no volátil (NVS) y sobreviven a un reinicio.
 
 #include <Arduino.h>
 #include <SPI.h>
 #include <RF24.h>
+#include <Preferences.h>
 
 #include "config.h"
 #include "protocolo.h"
@@ -30,7 +33,17 @@ static int nivelPc = 0;          // último nivel recibido del PC
 static uint32_t ultimoNivelMs = 0;
 static int nivelAplicado = -1;
 static uint32_t ultimoPitidoMs = 0;
+static uint32_t duracionPitidoMs = BUZZER_PITIDO_MS;  // del pitido en curso (normal o de prueba)
 static bool pitando = false;
+
+// Ajustes (valores de fábrica en config.h; los de la NVS mandan)
+static int anguloNivel[4];
+static int tonoNivel[4];
+static uint32_t pitidoMs = BUZZER_PITIDO_MS;
+static uint32_t cadaMs = BUZZER_CADA_MS;
+static int servoPrueba = -1;  // >= 0: ángulo de calibración en curso
+static uint32_t servoPruebaDesdeMs = 0;
+static Preferences prefs;
 
 static String lineaSerie;
 
@@ -45,22 +58,98 @@ static void moverServo(int angulo) {
 static void aplicarNivel(int nivel) {
   if (nivel == nivelAplicado) return;
   nivelAplicado = nivel;
-  moverServo(ANGULO_NIVEL[nivel]);
+  if (servoPrueba < 0) moverServo(anguloNivel[nivel]);  // en calibración manda la posición de prueba
   Serial.printf("I,nivel aplicado %d\n", nivel);
 }
 
+static void terminarServoPrueba() {
+  servoPrueba = -1;
+  moverServo(anguloNivel[nivelAplicado < 0 ? 0 : nivelAplicado]);
+}
+
+static void atenderServoPrueba() {
+  if (servoPrueba >= 0 && millis() - servoPruebaDesdeMs >= SERVO_PRUEBA_MS) {
+    terminarServoPrueba();
+    Serial.println("I,fin de la posicion de prueba del servo");
+  }
+}
+
+static void pitar(int hz, uint32_t ms) {
+  ledcWriteTone(LEDC_CANAL_BUZZER, hz);
+  ultimoPitidoMs = millis();
+  duracionPitidoMs = ms;
+  pitando = true;
+}
+
 static void atenderBuzzer() {
-  int tono = TONO_NIVEL_HZ[nivelAplicado < 0 ? 0 : nivelAplicado];
+  int tono = nivelAplicado <= 0 ? 0 : tonoNivel[nivelAplicado];  // nivel 0: silencio
   uint32_t ahora = millis();
-  if (pitando && ahora - ultimoPitidoMs >= BUZZER_PITIDO_MS) {
+  if (pitando && ahora - ultimoPitidoMs >= duracionPitidoMs) {
     ledcWriteTone(LEDC_CANAL_BUZZER, 0);
     pitando = false;
   }
-  if (!pitando && tono > 0 && ahora - ultimoPitidoMs >= BUZZER_CADA_MS) {
-    ledcWriteTone(LEDC_CANAL_BUZZER, tono);
-    ultimoPitidoMs = ahora;
-    pitando = true;
+  if (!pitando && tono > 0 && ahora - ultimoPitidoMs >= cadaMs) pitar(tono, pitidoMs);
+}
+
+// ---------------------------------------------------------------- Ajustes (NVS)
+static bool tonoValido(long hz) { return hz == 0 || (hz >= TONO_MIN_HZ && hz <= TONO_MAX_HZ); }
+
+static void cargarAjustes() {
+  prefs.begin("estacion", true);  // solo lectura; si no existe se usan los de fábrica
+  char k[4];
+  for (int i = 0; i < 4; i++) {
+    snprintf(k, sizeof(k), "a%d", i);
+    anguloNivel[i] = constrain(prefs.getInt(k, ANGULO_NIVEL[i]), 0, 180);
+    snprintf(k, sizeof(k), "t%d", i);
+    int t = prefs.getInt(k, TONO_NIVEL_HZ[i]);
+    tonoNivel[i] = (i > 0 && tonoValido(t)) ? t : (i > 0 ? TONO_NIVEL_HZ[i] : 0);
   }
+  pitidoMs = prefs.getUInt("pit", BUZZER_PITIDO_MS);
+  cadaMs = prefs.getUInt("cada", BUZZER_CADA_MS);
+  prefs.end();
+  if (pitidoMs < PITIDO_MIN_MS || pitidoMs > PITIDO_MAX_MS || cadaMs < CADA_MIN_MS || cadaMs > CADA_MAX_MS ||
+      pitidoMs >= cadaMs) {
+    pitidoMs = BUZZER_PITIDO_MS;
+    cadaMs = BUZZER_CADA_MS;
+  }
+}
+
+static void guardarAjustes() {
+  prefs.begin("estacion", false);
+  char k[4];
+  for (int i = 0; i < 4; i++) {
+    snprintf(k, sizeof(k), "a%d", i);
+    prefs.putInt(k, anguloNivel[i]);
+    snprintf(k, sizeof(k), "t%d", i);
+    prefs.putInt(k, tonoNivel[i]);
+  }
+  prefs.putUInt("pit", pitidoMs);
+  prefs.putUInt("cada", cadaMs);
+  prefs.end();
+}
+
+// K,a0,a1,a2,a3,t1,t2,t3,cada_ms,pitido_ms
+static void reportarAjustes() {
+  Serial.printf("K,%d,%d,%d,%d,%d,%d,%d,%lu,%lu\n", anguloNivel[0], anguloNivel[1], anguloNivel[2],
+                anguloNivel[3], tonoNivel[1], tonoNivel[2], tonoNivel[3], (unsigned long)cadaMs,
+                (unsigned long)pitidoMs);
+}
+
+// Lee hasta max enteros separados por coma después de "X,". Devuelve cuántos leyó.
+static int leerEnteros(const String &l, long *v, int max) {
+  int n = 0, i = 2;
+  while (n < max && i <= (int)l.length()) {
+    int j = l.indexOf(',', i);
+    if (j < 0) j = l.length();
+    String campo = l.substring(i, j);
+    campo.trim();
+    if (campo.length() == 0) return -1;
+    for (unsigned c = 0; c < campo.length(); c++)
+      if (!isDigit(campo[c]) && !(c == 0 && campo[c] == '-')) return -1;
+    v[n++] = campo.toInt();
+    i = j + 1;
+  }
+  return (i <= (int)l.length()) ? -1 : n;  // sobran campos
 }
 
 // ---------------------------------------------------------------- Radio
@@ -111,9 +200,44 @@ static void leerRadio() {
 }
 
 // ---------------------------------------------------------------- Puerto USB
-// Líneas del PC:  N,<nivel>   |   C,<id>,<codigo>,<valor>
+// Líneas del PC (docs/protocolo.md):
+//   N,<nivel>   C,<id>,<codigo>,<valor>   K   A,a0,a1,a2,a3   P,angulo
+//   B,t1,t2,t3,cada_ms,pitido_ms   T,hz,ms
 static void procesarLinea(const String &l) {
-  if (l.startsWith("N,")) {
+  long v[5];
+  if (l == "K") {
+    reportarAjustes();
+  } else if (l.startsWith("A,")) {
+    bool ok = leerEnteros(l, v, 4) == 4;
+    for (int i = 0; ok && i < 4; i++) ok = v[i] >= 0 && v[i] <= 180;
+    if (!ok) { Serial.println("I,angulos rechazados (4 valores de 0 a 180)"); return; }
+    for (int i = 0; i < 4; i++) anguloNivel[i] = v[i];
+    guardarAjustes();
+    if (servoPrueba < 0) moverServo(anguloNivel[nivelAplicado < 0 ? 0 : nivelAplicado]);
+    Serial.println("I,angulos del servo guardados");
+    reportarAjustes();
+  } else if (l.startsWith("P,")) {
+    if (leerEnteros(l, v, 1) != 1 || v[0] > 180) { Serial.println("I,posicion rechazada (0 a 180; -1 termina)"); return; }
+    if (v[0] < 0) { terminarServoPrueba(); return; }
+    servoPrueba = v[0];
+    servoPruebaDesdeMs = millis();
+    moverServo(servoPrueba);
+  } else if (l.startsWith("B,")) {
+    bool ok = leerEnteros(l, v, 5) == 5 && tonoValido(v[0]) && tonoValido(v[1]) && tonoValido(v[2]) &&
+              v[3] >= CADA_MIN_MS && v[3] <= CADA_MAX_MS && v[4] >= PITIDO_MIN_MS && v[4] <= PITIDO_MAX_MS &&
+              v[4] < v[3];
+    if (!ok) { Serial.println("I,buzzer rechazado (tonos 0 o 50-10000 Hz; pitido 20-5000 ms y menor que el intervalo)"); return; }
+    for (int i = 0; i < 3; i++) tonoNivel[i + 1] = v[i];
+    cadaMs = v[3];
+    pitidoMs = v[4];
+    guardarAjustes();
+    Serial.println("I,ajustes del buzzer guardados");
+    reportarAjustes();
+  } else if (l.startsWith("T,")) {
+    if (leerEnteros(l, v, 2) != 2 || v[0] < TONO_MIN_HZ || v[0] > TONO_MAX_HZ || v[1] < PITIDO_MIN_MS ||
+        v[1] > PITIDO_MAX_MS) { Serial.println("I,tono de prueba rechazado"); return; }
+    pitar(v[0], v[1]);
+  } else if (l.startsWith("N,")) {
     int nivel = l.substring(2).toInt();
     if (nivel >= 0 && nivel <= 3) { nivelPc = nivel; ultimoNivelMs = millis(); }
   } else if (l.startsWith("C,")) {
@@ -148,7 +272,9 @@ void setup() {
   ledcSetup(LEDC_CANAL_BUZZER, 2000, 8);
   ledcAttachPin(PIN_BUZZER, LEDC_CANAL_BUZZER);
   ledcWriteTone(LEDC_CANAL_BUZZER, 0);
+  cargarAjustes();
   aplicarNivel(0);
+  reportarAjustes();
 
   SPI.begin(PIN_NRF_SCK, PIN_NRF_MISO, PIN_NRF_MOSI, PIN_NRF_CSN);
   radioOk = radio.begin(&SPI) && radio.isChipConnected();
@@ -172,6 +298,7 @@ void loop() {
   bool boyaViva = ultimoPaqueteMs != 0 && ahora - ultimoPaqueteMs < TIMEOUT_BOYA_MS;
   bool pcVivo = ultimoNivelMs != 0 && ahora - ultimoNivelMs < TIMEOUT_PC_MS;
   aplicarNivel((boyaViva && pcVivo) ? nivelPc : 0);
+  atenderServoPrueba();
   atenderBuzzer();
 
   if (ahora - ultimoReporteMs >= 1000) {

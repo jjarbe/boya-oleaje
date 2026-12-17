@@ -63,6 +63,7 @@ class EstadoSistema:
     nivel: int = 0
     nivel_prueba: int | None = None
     prueba_hasta: float = 0.0
+    ajustes_estacion: p.AjustesEstacion | None = None  # lo que reporta la estación (K)
 
 
 class Sistema:
@@ -156,6 +157,8 @@ class Sistema:
                 self._cerrar_rafaga()
         elif isinstance(m, p.Enlace):
             self.est.enlace = m
+        elif isinstance(m, p.AjustesEstacion):
+            self.est.ajustes_estacion = m
         elif isinstance(m, p.Info):
             self._msg(m.texto)
 
@@ -202,9 +205,31 @@ class Sistema:
         self.est.nivel_prueba = nivel
         self.est.prueba_hasta = time.monotonic() + segundos
 
+    # ------------------------------------------------ ajustes de la estación (servo y buzzer)
+    # Se guardan en la estación (NVS); la app muestra lo que ella reporta en la línea K.
+    def mover_servo(self, angulo: int) -> None:
+        """Posición de prueba para calibrar; vuelve al nivel a los 30 s o con -1."""
+        self._escribir(p.linea_posicion_servo(angulo))
+
+    def fijar_angulos(self, angulos) -> None:
+        self._escribir(p.linea_angulos(angulos))
+        self._msg(f"Ángulos del servo enviados: {', '.join(str(int(a)) for a in angulos)}°")
+
+    def fijar_buzzer(self, tonos, cada_ms: int, pitido_ms: int) -> None:
+        self._escribir(p.linea_buzzer(tonos, cada_ms, pitido_ms))
+        self._msg(f"Buzzer enviado: tonos {', '.join(str(int(t)) for t in tonos)} Hz, "
+                  f"pitido {int(pitido_ms)} ms cada {int(cada_ms) / 1000:g} s")
+
+    def probar_tono(self, hz: int, ms: int = 500) -> None:
+        self._escribir(p.linea_tono_prueba(hz, ms))
+
     # ------------------------------------------------ nivel de alerta hacia la estación
     def _bucle_nivel(self) -> None:
         while not self._parar.is_set():
+            if self.est.conectado and self.est.ajustes_estacion is None:
+                # La estación los reporta al arrancar; si no llegaron, se piden.
+                # La boya conectada directo ignora la línea.
+                self._escribir(p.linea_pedir_ajustes())
             n = self.est.nivel
             if self.est.nivel_prueba is not None:
                 if time.monotonic() < self.est.prueba_hasta:

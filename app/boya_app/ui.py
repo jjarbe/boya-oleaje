@@ -283,6 +283,65 @@ def construir(sis: Sistema) -> None:
                                  "config.toml; nan = sin definir, y el nivel queda en «Sin datos».") \
                             .classes("text-caption opacity-70 q-mt-sm")
 
+                    def _enviar(funcion, *args):
+                        try:
+                            funcion(*args)
+                        except (ValueError, TypeError) as err:
+                            ui.notify(f"No se envió: {err}", type="negative")
+
+                    with ui.grid().classes("w-full grid-cols-1 lg:grid-cols-2 gap-4 q-mt-md"):
+                        # ---- servo
+                        with ui.card().classes("tarjeta w-full").props("flat bordered"):
+                            _seccion("Calibrar banderín (servo)", "flag",
+                                     "mover, elegir la posición de cada nivel y guardarla en la estación")
+                            lbl_servo = ui.label().classes("text-weight-medium")
+                            sl_servo = ui.slider(min=0, max=180, step=1, value=90,
+                                                 on_change=lambda ev: sis.mover_servo(int(ev.value)))
+                            ui.label("El servo sigue al deslizador durante 30 s; después vuelve a la "
+                                     "posición del nivel actual.").classes("text-caption opacity-70")
+                            num_ang = []
+                            with ui.grid().classes("grid-cols-2 sm:grid-cols-4 gap-3 q-mt-sm"):
+                                for n in range(4):
+                                    with ui.column().classes("gap-1"):
+                                        num = ui.number(NOMBRE_NIVEL[n], min=0, max=180, step=1, precision=0,
+                                                        suffix="°").classes("w-full")
+                                        ui.button("Usar posición", icon="south",
+                                                  on_click=lambda num=num: num.set_value(int(sl_servo.value))) \
+                                            .props("flat dense size=sm")
+                                        num_ang.append(num)
+                            with ui.row().classes("gap-2 q-mt-sm"):
+                                ui.button("Guardar en la estación", icon="save",
+                                          on_click=lambda: _enviar(sis.fijar_angulos, [x.value for x in num_ang]))
+                                ui.button("Terminar prueba", icon="undo",
+                                          on_click=lambda: sis.mover_servo(-1)).props("outline")
+                            lbl_servo_guardado = ui.label().classes("text-caption opacity-70 q-mt-sm")
+
+                        # ---- buzzer
+                        with ui.card().classes("tarjeta w-full").props("flat bordered"):
+                            _seccion("Buzzer", "volume_up", "tono por nivel y ritmo; se guardan en la estación")
+                            num_tono = []
+                            for n in (1, 2, 3):
+                                with ui.row().classes("w-full items-center no-wrap gap-3"):
+                                    num = ui.number(f"Tono {NOMBRE_NIVEL[n]}", min=0, max=10000, step=50,
+                                                    precision=0, suffix="Hz").classes("col")
+                                    ui.button("Probar", icon="play_arrow",
+                                              on_click=lambda num=num: _enviar(
+                                                  sis.probar_tono, num.value, num_pitido.value or 200)) \
+                                        .props("outline")
+                                    num_tono.append(num)
+                            with ui.row().classes("w-full gap-3 no-wrap"):
+                                num_cada = ui.number("Repetir cada", min=0.3, max=600, step=0.5, precision=1,
+                                                     suffix="s").classes("col")
+                                num_pitido = ui.number("Duración del pitido", min=20, max=5000, step=50,
+                                                       precision=0, suffix="ms").classes("col")
+                            ui.button("Guardar en la estación", icon="save", on_click=lambda: _enviar(
+                                sis.fijar_buzzer, [x.value for x in num_tono],
+                                round((num_cada.value or 0) * 1000), num_pitido.value)).classes("q-mt-sm")
+                            ui.label("0 Hz = ese nivel no suena; «Sin datos» nunca suena. Un buzzer pasivo "
+                                     "suena más fuerte cerca de su frecuencia de resonancia: use «Probar» "
+                                     "para buscarla.").classes("text-caption opacity-70")
+                            lbl_buzzer_guardado = ui.label().classes("text-caption opacity-70")
+
                 # ------------------------------------------------ Boya
                 with ui.tab_panel(t_boya).classes("p-0"):
                     with ui.grid().classes("w-full grid-cols-1 lg:grid-cols-2 gap-4"):
@@ -332,7 +391,8 @@ def construir(sis: Sistema) -> None:
                         registro = ui.log(max_lines=500).classes("w-full h-[32rem] dato")
 
         # ------------------------------------------------ actualización periódica
-        vistos = {"msg": 0, "res": None}
+        vistos = {"msg": 0, "res": None, "aj": None}
+        lbl_servo.bind_text_from(sl_servo, "value", lambda v: f"Posición de prueba: {int(v)}°")
         lbl_dur.bind_text_from(sl_dur, "value", lambda v: f"Duración: {int(v)} s ({v / 60:.1f} min)")
         lbl_ventana.bind_text_from(sl_ventana, "value", lambda v: f"Ventana: {int(v)} s")
         lbl_prueba.bind_text_from(sl_prueba, "value", lambda v: f"Duración de la prueba: {int(v)} s")
@@ -386,6 +446,23 @@ def construir(sis: Sistema) -> None:
                 enl_per.text = f"{en.perdidos}"
                 enl_pct.text = f"{100 * en.perdidos / total:.1f} %" if total else "—"
                 enl_ult.text = f"{en.ms_desde_ultimo / 1000:.1f} s"
+
+            aj = e.ajustes_estacion
+            if aj is None:
+                lbl_servo_guardado.text = lbl_buzzer_guardado.text = "Esperando los ajustes de la estación…"
+            elif aj is not vistos["aj"]:
+                vistos["aj"] = aj  # ajustes nuevos: se cargan en los campos
+                for num, a in zip(num_ang, aj.angulos):
+                    num.value = a
+                for num, t in zip(num_tono, aj.tonos):
+                    num.value = t
+                num_cada.value = aj.cada_ms / 1000
+                num_pitido.value = aj.pitido_ms
+                lbl_servo_guardado.text = "Guardado en la estación: " + " · ".join(
+                    f"{NOMBRE_NIVEL[n]} {a}°" for n, a in enumerate(aj.angulos))
+                lbl_buzzer_guardado.text = ("Guardado en la estación: " + " · ".join(
+                    f"{NOMBRE_NIVEL[n]} {t} Hz" for n, t in zip((1, 2, 3), aj.tonos))
+                    + f" · {aj.pitido_ms} ms cada {aj.cada_ms / 1000:g} s")
 
             # boya
             st = e.ultimo_estado

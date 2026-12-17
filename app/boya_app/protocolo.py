@@ -7,9 +7,16 @@ ESP32 -> PC
   E,<seq>,<hora_unix>,<vbat_mv>,<banderas>,<fs_hz>,<rafaga>,<ultimo_cmd>
   L,<recibidos>,<perdidos>,<ms_desde_ultimo>                     solo la estación
   I,<texto>                                                      información
+  K,<a0>,<a1>,<a2>,<a3>,<t1>,<t2>,<t3>,<cada_ms>,<pitido_ms>     ajustes de la estación
 PC -> ESP32
   C,<id>,<codigo>,<valor>      comando para la boya
   N,<nivel>                    nivel de alerta 0..3 (solo la estación)
+Solo la estación (la boya las ignora; no pasan por el NRF24):
+  K                            pedir los ajustes
+  A,<a0>,<a1>,<a2>,<a3>        ángulo del servo por nivel (0..180), se guarda
+  P,<angulo>                   posición de prueba para calibrar; -1 la termina
+  B,<t1>,<t2>,<t3>,<cada_ms>,<pitido_ms>   tonos (Hz, 0 = silencio) y ritmo, se guarda
+  T,<hz>,<ms>                  pitido de prueba
 """
 
 from __future__ import annotations
@@ -72,6 +79,20 @@ class Info:
     texto: str
 
 
+@dataclass
+class AjustesEstacion:
+    angulos: tuple  # 4 ángulos (°), niveles 0..3
+    tonos: tuple    # 3 tonos (Hz), niveles 1..3; 0 = silencio
+    cada_ms: int
+    pitido_ms: int
+
+
+# Límites que acepta la estación (firmware_estacion/include/config.h)
+TONO_MIN_HZ, TONO_MAX_HZ = 50, 10000
+PITIDO_MIN_MS, PITIDO_MAX_MS = 20, 5000
+CADA_MIN_MS, CADA_MAX_MS = 300, 600000
+
+
 def interpretar(linea: str):
     """Convierte una línea en Muestra, Estado, Enlace o Info. None si no se reconoce."""
     linea = linea.strip()
@@ -88,6 +109,8 @@ def interpretar(linea: str):
             return Estado(v[0], v[1], v[2], Bandera(v[3]), v[4], v[5], v[6])
         if tipo == "L" and len(v) == 3:
             return Enlace(*v)
+        if tipo == "K" and len(v) == 9:
+            return AjustesEstacion(tuple(v[0:4]), tuple(v[4:7]), v[7], v[8])
     except ValueError:
         return None
     return None
@@ -99,3 +122,44 @@ def linea_comando(id_cmd: int, codigo: Codigo, valor: int = 0) -> str:
 
 def linea_nivel(nivel: int) -> str:
     return f"N,{int(nivel)}\n"
+
+
+def linea_pedir_ajustes() -> str:
+    return "K\n"
+
+
+def linea_angulos(angulos) -> str:
+    a = [int(x) for x in angulos]
+    if len(a) != 4 or not all(0 <= x <= 180 for x in a):
+        raise ValueError("se esperan 4 ángulos de 0 a 180")
+    return "A," + ",".join(map(str, a)) + "\n"
+
+
+def linea_posicion_servo(angulo: int) -> str:
+    """Posición de prueba (0..180); -1 termina la calibración."""
+    a = int(angulo)
+    if not -1 <= a <= 180:
+        raise ValueError("ángulo de 0 a 180, o -1")
+    return f"P,{a}\n"
+
+
+def _tono_valido(hz: int) -> bool:
+    return hz == 0 or TONO_MIN_HZ <= hz <= TONO_MAX_HZ
+
+
+def linea_buzzer(tonos, cada_ms: int, pitido_ms: int) -> str:
+    t = [int(x) for x in tonos]
+    cada_ms, pitido_ms = int(cada_ms), int(pitido_ms)
+    if len(t) != 3 or not all(_tono_valido(x) for x in t):
+        raise ValueError(f"3 tonos: 0 (silencio) o de {TONO_MIN_HZ} a {TONO_MAX_HZ} Hz")
+    if not (CADA_MIN_MS <= cada_ms <= CADA_MAX_MS and PITIDO_MIN_MS <= pitido_ms <= PITIDO_MAX_MS
+            and pitido_ms < cada_ms):
+        raise ValueError("pitido de 20 a 5000 ms, intervalo de 0,3 a 600 s y pitido menor que el intervalo")
+    return f"B,{t[0]},{t[1]},{t[2]},{cada_ms},{pitido_ms}\n"
+
+
+def linea_tono_prueba(hz: int, ms: int) -> str:
+    hz, ms = int(hz), int(ms)
+    if not (TONO_MIN_HZ <= hz <= TONO_MAX_HZ and PITIDO_MIN_MS <= ms <= PITIDO_MAX_MS):
+        raise ValueError("tono de prueba fuera de rango")
+    return f"T,{hz},{ms}\n"

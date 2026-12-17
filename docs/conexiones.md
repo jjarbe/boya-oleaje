@@ -159,7 +159,7 @@ MH-CD42 pide hasta ~2 A [VERIFICAR].
 | **Servo SG92R** | señal (naranja) | P13 | |
 | | + (rojo) | 5V | Mejor desde una fuente de 5 V aparte, con GND común [PROPUESTA] |
 | | − (café) | GND | |
-| **Buzzer pasivo** | + | P27 | Falta conseguirlo |
+| **Buzzer pasivo** | + | P27 | Probado el 2026-12-17: suena con los tres tonos, pero suave. Para más volumen: transistor y 5 V [PROPUESTA] |
 | | − | GND | |
 
 La estación se alimenta por el USB del PC, que también lleva los datos.

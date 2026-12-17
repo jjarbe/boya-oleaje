@@ -55,6 +55,17 @@ El mismo formato sirve para la estación y para la boya conectada directo al PC.
 | `I,texto` | ESP32 → PC | información y diagnóstico |
 | `C,id,codigo,valor` | PC → ESP32 | comando para la boya |
 | `N,nivel` | PC → estación | nivel de alerta 0–3, cada 2 s |
+| `K` | PC → estación | pedir los ajustes del servo y del buzzer |
+| `K,a0,a1,a2,a3,t1,t2,t3,cada_ms,pitido_ms` | estación → PC | ajustes: ángulo por nivel (°), tono de los niveles 1–3 (Hz, 0 = silencio), intervalo y duración del pitido. Al arrancar, con `K` y tras cada cambio |
+| `A,a0,a1,a2,a3` | PC → estación | ángulo del servo por nivel, 0–180; se guarda en la NVS |
+| `P,angulo` | PC → estación | posición de prueba para calibrar (0–180), dura 30 s; `-1` la termina |
+| `B,t1,t2,t3,cada_ms,pitido_ms` | PC → estación | tonos 0 o 50–10000 Hz; pitido 20–5000 ms, menor que el intervalo (300–600000 ms); se guarda en la NVS |
+| `T,hz,ms` | PC → estación | pitido de prueba |
+
+Las líneas `K`, `A`, `P`, `B` y `T` no pasan por el NRF24 y la boya las ignora.
+Si un valor está fuera de rango, la estación responde con una línea `I,…rechazado…`
+y no cambia nada. Los límites están en `firmware_estacion/include/config.h` y en
+`app/boya_app/protocolo.py` (una prueba comprueba que coinciden).
 
 ## ThingSpeak (PC → internet)
 

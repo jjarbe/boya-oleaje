@@ -43,6 +43,10 @@ class Simulador:
         self._ultimo_enlace = 0.0
         self._recibidos = 0
         self._perdidos = 0
+        # Ajustes de la estación (mismos valores de fábrica que su config.h)
+        self._angulos = [0, 45, 90, 135]
+        self._tonos = [1000, 1500, 2500]
+        self._cada_ms, self._pitido_ms = 5000, 200
         self._inicio = time.monotonic()
         self._salida.append("I,simulador de estacion y boya\n")
 
@@ -69,9 +73,23 @@ class Simulador:
     def _ahora(self) -> float:
         return (time.monotonic() - self._inicio) * self.velocidad
 
+    def _emitir_ajustes(self):
+        v = [*self._angulos, *self._tonos, self._cada_ms, self._pitido_ms]
+        self._emitir("K," + ",".join(map(str, v)) + "\n")
+
     def _procesar(self, linea: str):
+        # Ajustes de la estación: se aceptan sin validar (la app valida antes de enviar)
+        if linea == "K":
+            return self._emitir_ajustes()
+        if linea.startswith(("A,", "B,")):
+            v = [int(x) for x in linea[2:].split(",")]
+            if linea[0] == "A":
+                self._angulos = v
+            else:
+                self._tonos, self._cada_ms, self._pitido_ms = v[0:3], v[3], v[4]
+            return self._emitir_ajustes()
         if not linea.startswith("C,"):
-            return  # N,<nivel> no requiere respuesta
+            return  # N, P y T no requieren respuesta
         try:
             _, id_cmd, codigo, valor = linea.split(",")
             id_cmd, codigo, valor = int(id_cmd), int(codigo), int(valor)

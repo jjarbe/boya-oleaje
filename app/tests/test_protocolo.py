@@ -39,3 +39,28 @@ def test_interpretar_lineas():
 def test_formato_de_comandos():
     assert p.linea_comando(5, p.Codigo.INICIAR_RAFAGA, 600) == "C,5,1,600\n"
     assert p.linea_nivel(2) == "N,2\n"
+
+
+def test_ajustes_de_la_estacion():
+    k = p.interpretar("K,0,45,90,135,1000,0,2500,5000,200")
+    assert isinstance(k, p.AjustesEstacion)
+    assert k.angulos == (0, 45, 90, 135) and k.tonos == (1000, 0, 2500)
+    assert (k.cada_ms, k.pitido_ms) == (5000, 200)
+    assert p.interpretar("K,1,2,3") is None
+    assert p.linea_angulos([10, 50, 100, 170]) == "A,10,50,100,170\n"
+    assert p.linea_posicion_servo(90) == "P,90\n" and p.linea_posicion_servo(-1) == "P,-1\n"
+    assert p.linea_buzzer([2000, 0, 3000], 4000, 300) == "B,2000,0,3000,4000,300\n"
+    assert p.linea_tono_prueba(2700, 500) == "T,2700,500\n"
+    import pytest
+    for malo in (lambda: p.linea_angulos([0, 45, 90, 200]), lambda: p.linea_angulos([0, 45]),
+                 lambda: p.linea_buzzer([20, 0, 0], 5000, 200),        # tono bajo el mínimo
+                 lambda: p.linea_buzzer([1000, 0, 0], 300, 300),       # pitido no menor que el intervalo
+                 lambda: p.linea_tono_prueba(20000, 100)):
+        with pytest.raises(ValueError):
+            malo()
+
+
+def test_limites_iguales_al_firmware():
+    cfg = (Path(__file__).resolve().parents[2] / "firmware_estacion" / "include" / "config.h").read_text()
+    for nombre in ("TONO_MIN_HZ", "TONO_MAX_HZ", "PITIDO_MIN_MS", "PITIDO_MAX_MS", "CADA_MIN_MS", "CADA_MAX_MS"):
+        assert int(re.search(rf"#define {nombre}\s+(\d+)", cfg).group(1)) == getattr(p, nombre), nombre
