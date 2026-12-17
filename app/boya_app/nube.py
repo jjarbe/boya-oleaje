@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from typing import Callable
 
 import requests
 
@@ -18,8 +19,10 @@ log = logging.getLogger(__name__)
 
 
 class ThingSpeak:
-    def __init__(self, clave: str, intervalo_min_s: int = 20, activo: bool = True):
+    def __init__(self, clave: str, intervalo_min_s: int = 20, activo: bool = True,
+                 aviso: Callable[[str], None] | None = None):
         self.clave = clave
+        self.aviso = aviso or (lambda texto: None)  # mensajes para el registro de la app
         self.intervalo = intervalo_min_s
         self.activo = activo and bool(clave)
         self._ultimo = 0.0
@@ -30,7 +33,8 @@ class ThingSpeak:
         if not self.activo:
             return
         if time.monotonic() - self._ultimo < self.intervalo:
-            log.info("ThingSpeak: se omite, intervalo mínimo no cumplido")
+            self.aviso(f"ThingSpeak: no se publica, faltan {self.intervalo - (time.monotonic() - self._ultimo):.0f} s "
+                       "para el intervalo mínimo")
             return
         self._ultimo = time.monotonic()
         datos = {"api_key": self.clave}
@@ -41,7 +45,13 @@ class ThingSpeak:
         try:
             r = requests.post(URL, data=datos, timeout=10)
             # ThingSpeak responde con el número de entrada, o "0" si rechazó la escritura
-            self.ultimo_resultado = f"respuesta {r.status_code}: {r.text.strip()}"
+            texto = r.text.strip()
+            if r.status_code == 200 and texto not in ("", "0"):
+                self.ultimo_resultado = f"publicado, entrada n.º {texto}"
+            else:
+                self.ultimo_resultado = (f"rechazado (HTTP {r.status_code}, respuesta «{texto}»): "
+                                         "revisar la clave de escritura y el intervalo mínimo")
         except requests.RequestException as e:
-            self.ultimo_resultado = f"error: {e}"
+            self.ultimo_resultado = f"sin conexión: {e}"
         log.info("ThingSpeak %s", self.ultimo_resultado)
+        self.aviso(f"ThingSpeak: {self.ultimo_resultado}")

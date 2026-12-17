@@ -70,7 +70,7 @@ class Sistema:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.est = EstadoSistema()
-        self.nube = ThingSpeak(cfg.ts_clave, cfg.ts_intervalo_s, cfg.ts_activo)
+        self.nube = ThingSpeak(cfg.ts_clave, cfg.ts_intervalo_s, cfg.ts_activo, aviso=self._msg)
         self._puerto = None
         self._lock = threading.Lock()
         self._id_cmd = 0
