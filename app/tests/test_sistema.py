@@ -103,3 +103,14 @@ def test_guardar_umbrales_agrega_la_seccion_si_falta(tmp_path):
     config.guardar_umbrales(ruta, 0.1, 0.25)
     d = tomllib.loads(ruta.read_text())
     assert d["alerta"] == {"h1": 0.1, "h2": 0.25} and d["conexion"]["puerto"] == "/dev/ttyUSB0"
+
+
+def test_buscar_puerto_auto(monkeypatch):
+    from types import SimpleNamespace
+    from serial.tools import list_ports
+    from boya_app.sistema import buscar_puerto
+    monkeypatch.setattr(list_ports, "comports", lambda: [SimpleNamespace(device=d) for d in
+                                                         ("/dev/ttyS0", "/dev/ttyUSB1", "/dev/ttyUSB3")])
+    assert buscar_puerto() == "/dev/ttyUSB1"
+    monkeypatch.setattr(list_ports, "comports", lambda: [SimpleNamespace(device="/dev/ttyS0")])
+    assert buscar_puerto() is None

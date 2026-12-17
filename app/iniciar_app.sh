@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Abre la app de la boya con un clic (Linux). Lo llama el acceso directo del escritorio.
 # - Si la app ya está corriendo, solo abre el navegador.
-# - Si no, busca el puerto de la estación (/dev/ttyUSB*), arranca la app y abre el navegador.
+# - Si no, arranca la app con el puerto en auto (busca la estación en /dev/ttyUSB*) y abre el navegador.
 # Cerrar esta ventana (o Ctrl+C) detiene la app.
 set -u
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,19 +24,12 @@ if curl -s -o /dev/null "$URL"; then
 fi
 
 echo "=== App de la boya de oleaje ==="
-puertos=(/dev/ttyUSB*)
-while [ ! -e "${puertos[0]}" ]; do
-  echo "No hay estación conectada (/dev/ttyUSB*). Conéctela por USB... (Ctrl+C para salir)"
-  sleep 3
-  puertos=(/dev/ttyUSB*)
-done
-PUERTO="${puertos[0]}"
-[ "${#puertos[@]}" -gt 1 ] && echo "Hay varios puertos (${puertos[*]}); se usa $PUERTO. Deje conectada solo la estación."
-echo "Estación en $PUERTO"
+ls /dev/ttyUSB* >/dev/null 2>&1 || echo "Todavía no hay estación conectada: conéctela por USB; la app la toma sola."
+echo "Puerto: auto (la app busca la estación en /dev/ttyUSB* y la vuelve a buscar si se reconecta)"
 echo "La app se abre en el navegador: $URL"
 echo "Desde el celular (misma red WiFi): http://$(hostname -I | awk '{print $1}'):8080"
 echo "NO cierre esta ventana mientras use la app."
 echo
 
 abrir_navegador &
-exec .venv/bin/python -m boya_app --puerto "$PUERTO"
+exec .venv/bin/python -m boya_app --puerto auto

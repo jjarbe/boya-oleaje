@@ -2,7 +2,7 @@
 # [PROVISIONAL] = falta un dato para fijarlo (ver CLAUDE.md, preguntas abiertas).
 
 [conexion]
-puerto = "/dev/ttyUSB0"   # Linux. En Windows: "COM3" (ver el Administrador de dispositivos)
+puerto = "auto"           # "auto" = primer /dev/ttyUSB* (sigue a la estación si cambia de nombre); o fijo: "/dev/ttyUSB0", "COM3"
 baudios = 115200
 simulado = false          # true = sin hardware, usa el simulador
 

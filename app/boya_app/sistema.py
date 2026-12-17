@@ -26,6 +26,15 @@ UMBRAL_MAX_M = 5.0    # límite de cordura para H1 y H2
 MAX_FALTANTES = 0.10  # más de 10 % de muestras perdidas: resultado no confiable
 
 
+def buscar_puerto() -> str | None:
+    """Primer puerto serie USB disponible (puerto = "auto"). Linux renombra la estación
+    (ttyUSB0 -> ttyUSB1) al desconectarla y volverla a conectar; con auto la app la sigue."""
+    from serial.tools import list_ports
+    candidatos = sorted(p.device for p in list_ports.comports()
+                        if p.device.startswith(("/dev/ttyUSB", "/dev/ttyACM", "COM")))
+    return candidatos[0] if candidatos else None
+
+
 def nivel_alerta(hm0: float, h1: float, h2: float) -> int:
     """0 sin datos o sin umbrales, 1 verde, 2 amarillo, 3 rojo."""
     if hm0 is None or math.isnan(hm0) or math.isnan(h1) or math.isnan(h2):
@@ -94,12 +103,17 @@ class Sistema:
             from .simulador import Simulador
             return Simulador(fs_hz=self.cfg.fs_hz)
         import serial
+        nombre = self.cfg.puerto
+        if nombre == "auto":
+            nombre = buscar_puerto()
+            if nombre is None:
+                raise OSError("no hay ninguna estación conectada (puerto auto: /dev/ttyUSB*, /dev/ttyACM*, COM*)")
         # DTR y RTS van al reinicio (EN) y al arranque (GPIO0) del ESP32. Se dejan
         # en reposo para que la placa quede corriendo su programa. Al abrir, Linux
         # igual da un pulso y el ESP32 se reinicia (~1 s): es normal y no afecta,
         # porque las ráfagas se piden después de conectar (HW-395 con CP2102, 2026-12-14).
         puerto = serial.Serial()
-        puerto.port = self.cfg.puerto
+        puerto.port = nombre
         puerto.baudrate = self.cfg.baudios
         puerto.timeout = 0.2
         puerto.dtr = False
@@ -107,12 +121,15 @@ class Sistema:
         puerto.open()
         return puerto
 
+    def _nombre_puerto(self) -> str:
+        return getattr(self._puerto, "port", None) or self.cfg.puerto
+
     def _bucle_lectura(self) -> None:
         while not self._parar.is_set():
             try:
                 self._puerto = self._abrir()
                 self.est.conectado, self.est.error_conexion = True, ""
-                self._msg(f"Conectado a {'simulador' if self.cfg.simulado else self.cfg.puerto}")
+                self._msg(f"Conectado a {'simulador' if self.cfg.simulado else self._nombre_puerto()}")
                 while not self._parar.is_set():
                     linea = self._puerto.readline()
                     if linea:
