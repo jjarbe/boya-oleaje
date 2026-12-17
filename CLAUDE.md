@@ -99,6 +99,8 @@ cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de Thi
 python -m boya_app --simulado            # sin hardware; secciones directas: /?seccion=rafagas|estacion|boya|registro
 python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
 python -m pytest                         # 50 pruebas
+bash iniciar_app.sh                      # busca /dev/ttyUSB*, arranca la app y abre el navegador (o solo lo abre si ya corre)
+# Acceso directo "App Boya de oleaje" (escritorio y menú) -> ~/.local/bin/boya-app: monta "Nuevo vol" y llama a iniciar_app.sh
 
 # Firmware (desde firmware_boya/ o firmware_estacion/)
 pio run                      # compilar
