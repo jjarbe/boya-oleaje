@@ -13,12 +13,15 @@ Estructura de la página:
 
 from __future__ import annotations
 
+import json
 import math
 import time
 from pathlib import Path
 
+import numpy as np
 from nicegui import ui
 
+from .procesamiento import punto_cardinal, texto_direccion
 from .protocolo import Bandera
 from .sistema import Sistema
 
@@ -238,12 +241,21 @@ def construir(sis: Sistema) -> None:
                             {"name": "hora", "label": "Hora", "field": "hora", "sortable": True, "align": "left"},
                             {"name": "hm0", "label": "Hm0 (m)", "field": "hm0", "sortable": True},
                             {"name": "tp", "label": "Tp (s)", "field": "tp", "sortable": True},
-                            {"name": "dir", "label": "θ (°)", "field": "dir"},
+                            {"name": "dir", "label": "θ (desde)", "field": "dir"},
+                            {"name": "olas", "label": "Olas", "field": "olas"},
+                            {"name": "hmed", "label": "H media (m)", "field": "hmed", "sortable": True},
+                            {"name": "h13", "label": "H1/3 (m)", "field": "h13", "sortable": True},
+                            {"name": "tmed", "label": "T media (s)", "field": "tmed", "sortable": True},
                             {"name": "falt", "label": "Perdido", "field": "falt"},
                             {"name": "nivel", "label": "Nivel", "field": "nivel"},
                             {"name": "archivo", "label": "Archivo", "field": "archivo", "align": "left"},
                         ]).classes("w-full").props('flat no-data-label="Todavía no hay ráfagas procesadas" '
                                                    'rows-per-page-label="Filas por página"')
+
+                    ui.label("Hm0 y Tp salen del espectro; H y T, ola por ola (cruce por cero ascendente). "
+                             "Con olas regulares (canal) compare H con la altura del generador: para una "
+                             "senoide Hm0 ≈ 1,41·H. θ es la dirección náutica: de dónde viene la ola.") \
+                        .classes("text-caption opacity-70 q-mt-sm")
 
                     with ui.card().classes("tarjeta w-full q-mt-md p-0").props("flat bordered"), \
                             ui.expansion("Procesar un CSV guardado", icon="upload_file",
@@ -382,6 +394,37 @@ def construir(sis: Sistema) -> None:
                                      "http://192.168.4.1 para descargar los CSV o actualizar el firmware. "
                                      "0 min lo apaga.").classes("text-caption opacity-70")
 
+                        with ui.card().classes("tarjeta w-full").props("flat bordered"):
+                            _seccion("Sesgo del giróscopo", "gps_fixed",
+                                     "medir al empezar cada sesión: cambia con la temperatura")
+                            lbl_sesgo = ui.label().classes("text-body2 dato").style("white-space: pre-line")
+                            ui.label("1. Deje la boya QUIETA y haga una ráfaga de 60–120 s. "
+                                     "2. Cuando termine de procesarse, pulse el botón. Se guarda en "
+                                     "calibracion.json y se aplica desde la ráfaga siguiente.") \
+                                .classes("text-caption opacity-70")
+
+                            def _calibrar_sesgo():
+                                try:
+                                    sis.calibrar_sesgo_giro()
+                                    ui.notify("Sesgo del giróscopo guardado", type="positive")
+                                except ValueError as err:
+                                    ui.notify(f"No se guardó: {err}", type="negative", multi_line=True)
+                                _mostrar_sesgo()
+
+                            ui.button("Usar la última ráfaga como reposo", icon="save",
+                                      on_click=_calibrar_sesgo).classes("q-mt-sm")
+
+                            def _mostrar_sesgo():
+                                c = cfg.calibracion()
+                                dps = np.degrees(c.sesgo_gir)
+                                origen = ""
+                                if cfg.ruta_calibracion.exists():
+                                    origen = json.loads(cfg.ruta_calibracion.read_text()).get("sesgo_gir_origen", "")
+                                lbl_sesgo.text = (f"Actual: x {dps[0]:.3f}, y {dps[1]:.3f}, z {dps[2]:.3f} °/s\n"
+                                                  + (origen or "sin medir (se usa 0)"))
+
+                            _mostrar_sesgo()
+
                 # ------------------------------------------------ Registro
                 with ui.tab_panel(t_registro).classes("p-0"):
                     with ui.card().classes("tarjeta w-full").props("flat bordered"):
@@ -489,12 +532,13 @@ def construir(sis: Sistema) -> None:
                 sin_dir = math.isnan(o.direccion)
                 kpi_hm0.text = f"{o.hm0:.3f} m"
                 kpi_tp.text = f"{o.tp:.2f} s"
-                kpi_dir.text = "—" if sin_dir else f"{o.direccion:.0f}°"
+                kpi_dir.text = texto_direccion(o.direccion)
                 detalle = f"ráfaga {r.rafaga} · {r.hora[11:]}" + ("" if r.confiable else " · NO confiable")
                 kpi_hm0_d.text = kpi_tp_d.text = detalle
-                kpi_dir_d.text = "sin magnetómetro" if sin_dir else detalle
+                kpi_dir_d.text = "sin magnetómetro" if sin_dir else f"viene del {punto_cardinal(o.direccion)[1]}"
                 lbl_ultimo.text = (f"Ráfaga {r.rafaga}: Hm0 = {o.hm0:.3f} m · Tp = {o.tp:.2f} s · "
-                                   f"θ = {'—' if sin_dir else f'{o.direccion:.0f}°'}"
+                                   f"θ = {texto_direccion(o.direccion)} · H media = {o.h_media:.3f} m · "
+                                   f"T media = {o.t_media:.2f} s ({o.n_olas} olas)"
                                    + ("" if r.confiable else f" · NO confiable ({r.faltantes:.0%} perdido)"))
                 serie = espectro.options["series"][0]
                 serie["data"] = [[round(float(f), 4), float(s)] for f, s in zip(o.f, o.s_eta)
@@ -504,7 +548,9 @@ def construir(sis: Sistema) -> None:
                 espectro.update()
                 tabla.rows = [{"clave": i, "rafaga": x.rafaga, "hora": x.hora, "hm0": f"{x.oleaje.hm0:.3f}",
                                "tp": f"{x.oleaje.tp:.2f}",
-                               "dir": "—" if math.isnan(x.oleaje.direccion) else f"{x.oleaje.direccion:.0f}",
+                               "dir": texto_direccion(x.oleaje.direccion),
+                               "olas": x.oleaje.n_olas, "hmed": f"{x.oleaje.h_media:.3f}",
+                               "h13": f"{x.oleaje.h_tercio:.3f}", "tmed": f"{x.oleaje.t_media:.2f}",
                                "falt": f"{x.faltantes:.0%}", "nivel": NOMBRE_NIVEL[x.nivel],
                                "archivo": Path(x.archivo).name} for i, x in enumerate(e.resultados)]
                 tabla.update()

@@ -106,3 +106,57 @@ def test_declinacion_suma_al_rumbo():
     enu = aceleracion_enu(acc_nwu, q, declinacion_deg=10.0)
     r = parametros_oleaje(enu, FS, F1, F2)
     assert r.direccion == pytest.approx(desde_magnetico + 10.0, abs=1.0)
+
+
+# ---------------------------------------------------------------- cruce por cero, rumbos, sesgo
+from boya_app.procesamiento import (elevacion, olas_por_cruce_cero, punto_cardinal,  # noqa: E402
+                                    sesgo_giro_en_reposo, texto_direccion)
+
+
+def test_cruce_por_cero_ola_regular():
+    """Senoide de amplitud A: H = 2A en cada ola y T exacto; Hm0 = √2·H."""
+    r = parametros_oleaje(ola_enu(0, ruido=0.01), FS, F1, F2)
+    assert r.h_media == pytest.approx(2 * A, rel=0.03)
+    assert r.h_tercio == pytest.approx(2 * A, rel=0.03)
+    assert r.t_media == pytest.approx(T, rel=0.01)
+    assert r.n_olas == pytest.approx(0.9 * DUR / T, abs=3)  # sin el 5 % de cada borde
+    assert r.hm0 == pytest.approx(np.sqrt(2) * r.h_media, rel=0.05)
+
+
+def test_elevacion_recupera_el_desplazamiento():
+    t = np.arange(0, DUR, 1 / FS)
+    w = 2 * np.pi / T
+    eta = elevacion(-w ** 2 * A * np.cos(w * t), FS, F1, F2)
+    medio = slice(int(0.1 * len(t)), int(0.9 * len(t)))
+    assert np.max(np.abs(eta[medio] - A * np.cos(w * t[medio]))) < 0.005
+
+
+def test_cruce_por_cero_sin_olas():
+    assert olas_por_cruce_cero(np.zeros(1000), FS) == {"n_olas": 0}
+
+
+@pytest.mark.parametrize("grados, abrev", [(0, "N"), (11.2, "N"), (11.3, "NNE"), (45, "NE"), (90, "E"),
+                                           (180, "S"), (202.5, "SSO"), (247, "OSO"), (270, "O"),
+                                           (315, "NO"), (348.7, "NNO"), (348.8, "N"), (359.9, "N"), (-90, "O")])
+def test_punto_cardinal(grados, abrev):
+    assert punto_cardinal(grados)[0] == abrev
+
+
+def test_texto_direccion():
+    assert texto_direccion(247.4) == "247° OSO"
+    assert texto_direccion(359.7) == "0° N"
+    assert texto_direccion(float("nan")) == "—"
+    assert punto_cardinal(float("nan")) == ("—", "sin dirección")
+
+
+def test_sesgo_giro_en_reposo():
+    esc = Escalas()
+    rng = np.random.default_rng(1)
+    sesgo_dps = np.array([3.0, 0.3, -0.1])
+    gir_c = np.round((np.deg2rad(sesgo_dps) + rng.normal(0, np.deg2rad(0.03), (3000, 3))) / esc.gir)
+    sesgo, desv = sesgo_giro_en_reposo(gir_c, esc)
+    assert np.degrees(sesgo) == pytest.approx(sesgo_dps, abs=0.01)
+    assert np.all(desv < 0.1)
+    movida = gir_c + np.round(np.deg2rad(10) * np.sin(np.arange(3000) / 10)[:, None] / esc.gir)
+    with pytest.raises(ValueError, match="no estaba quieta"):
+        sesgo_giro_en_reposo(movida, esc)

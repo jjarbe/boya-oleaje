@@ -41,8 +41,12 @@ class Config:
     def escalas(self) -> Escalas:
         return Escalas(self.rango_acc_g, self.rango_gir_dps)
 
+    @property
+    def ruta_calibracion(self) -> Path:
+        return RAIZ_APP / self.archivo_calibracion
+
     def calibracion(self) -> Calibracion:
-        ruta = RAIZ_APP / self.archivo_calibracion
+        ruta = self.ruta_calibracion
         cal = Calibracion(declinacion_deg=self.declinacion_deg)
         if ruta.exists():
             d = json.loads(ruta.read_text())

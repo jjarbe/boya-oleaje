@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import time
 from pathlib import Path
 
@@ -61,9 +62,21 @@ def a_rejilla_uniforme(datos: np.ndarray, fs: float) -> tuple[np.ndarray, float]
 def anotar_resultado(carpeta: Path, fila: dict) -> None:
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / "resultados.csv"
+    if ruta.exists():
+        with ruta.open(newline="") as f:
+            encabezado = next(csv.reader(f), [])
+        if encabezado != list(fila):  # cambiaron las columnas: se aparta el archivo viejo
+            ruta.rename(carpeta / f"resultados_hasta_{time.strftime('%Y%m%d_%H%M%S')}.csv")
     nuevo = not ruta.exists()
     with ruta.open("a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(fila))
         if nuevo:
             w.writeheader()
         w.writerow(fila)
+
+
+def guardar_calibracion(ruta: Path, cambios: dict) -> None:
+    """Actualiza las claves dadas de calibracion.json y conserva las demás."""
+    d = json.loads(ruta.read_text()) if ruta.exists() else {}
+    d.update(cambios)
+    ruta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")

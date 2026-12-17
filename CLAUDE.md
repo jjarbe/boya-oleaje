@@ -98,7 +98,7 @@ cd app && python3.13 -m venv .venv && . .venv/bin/activate && pip install -r req
 cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de ThingSpeak
 python -m boya_app --simulado            # sin hardware; secciones directas: /?seccion=rafagas|estacion|boya|registro
 python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
-python -m pytest                         # 25 pruebas
+python -m pytest                         # 47 pruebas
 
 # Firmware (desde firmware_boya/ o firmware_estacion/)
 pio run                      # compilar
@@ -143,7 +143,11 @@ sudo usermod -aG dialout $USER
 6. Dirección: a1 = −Im(P_ze)/√(C_zz(C_ee+C_nn)) y b1 = −Im(P_zn)/√(…), con `scipy.signal.csd(z, x)` = conj(Z)·X.
    - θ_hacia = atan2(b1, a1); **θ_náutica = (270° − θ_hacia) mod 360°**.
    - El signo menos se determinó con oleaje sintético: sin él, la dirección sale 180° invertida.
-7. Si se pierde más del 10 % de las muestras, el resultado se marca **no confiable** y conviene procesar el CSV de la microSD.
+7. Olas por cruce por cero ascendente sobre η(t) = IFFT(−â_z/(2πf)²) en [f1, f2] (ventana de Tukey; se descartan las olas del 5 % de cada borde): H media, H1/3, H máx y T media. **Con olas regulares del canal se compara H con la del generador, no Hm0** (senoide: Hm0 = √2·H).
+   - Welch con segmentos de ~n/4 muestras (antes n/8): más resolución en Tp.
+   - θ se muestra también como rumbo de 16 puntos (N, NNE, NE, …, NNO; sectores de 22,5°): de dónde viene la ola.
+8. Sesgo del giróscopo: con la boya quieta, ráfaga de 60–120 s y en la app (Boya → «Usar la última ráfaga como reposo») se guarda en `calibracion.json`. Se rechaza si el giro varía más de 0,5 °/s [PROPUESTA]. Medir en cada sesión (cambia con la temperatura).
+9. Si se pierde más del 10 % de las muestras, el resultado se marca **no confiable** y conviene procesar el CSV de la microSD.
 
 Supuestos e incertidumbres:
 - Teoría lineal, y la boya sigue la superficie.
@@ -184,7 +188,7 @@ Supuestos e incertidumbres:
 2. Montaje en el casco (criterios en `docs/conexiones.md`) y pruebas con la boya cerrada.
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
-5. App: H y T por cruce por cero, segmentos de Welch más largos y restar el sesgo del giro medido en reposo.
+5. App (rama `ajustes-procesamiento`): H y T por cruce por cero, Welch más largo, sesgo del giro y rumbos: hecho, falta probarlo con la boya.
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
 7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.

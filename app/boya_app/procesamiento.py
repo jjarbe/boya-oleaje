@@ -8,6 +8,9 @@ Cadena (docs/arquitectura.md, sección Procesamiento):
   5. Aceleración al marco Este-Norte-Arriba (ENU) y resta de la gravedad.
   6. Espectros por el método de Welch y espectros cruzados.
   7. Hm0 = 4 sqrt(m0), Tp = 1/fp, dirección media con a1, b1.
+  8. Elevación η(t) integrando dos veces en frecuencia y olas por cruce por cero
+     ascendente: H media, H1/3, H máx, T media. Con olas regulares del canal se
+     compara H (no Hm0: para una senoide Hm0 = √2·H).
 
 Convención de dirección del proyecto: NÁUTICA, ángulo DESDE donde viene la ola,
 medido desde el norte geográfico, en sentido horario.
@@ -78,6 +81,36 @@ class ResultadoOleaje:
     f: np.ndarray         # Hz
     s_eta: np.ndarray     # m²/Hz, espectro de elevación
     banda: tuple          # (f1, f2) Hz
+    n_olas: int = 0                 # olas completas por cruce por cero ascendente
+    h_media: float = float("nan")   # m
+    h_tercio: float = float("nan")  # m, H1/3: media del tercio más alto
+    h_max: float = float("nan")     # m
+    t_media: float = float("nan")   # s, periodo medio por cruce por cero
+
+
+# Rosa de 16 rumbos. La dirección náutica dice DESDE dónde viene la ola.
+RUMBOS = (("N", "norte"), ("NNE", "norte-noreste"), ("NE", "noreste"), ("ENE", "este-noreste"),
+          ("E", "este"), ("ESE", "este-sureste"), ("SE", "sureste"), ("SSE", "sur-sureste"),
+          ("S", "sur"), ("SSO", "sur-suroeste"), ("SO", "suroeste"), ("OSO", "oeste-suroeste"),
+          ("O", "oeste"), ("ONO", "oeste-noroeste"), ("NO", "noroeste"), ("NNO", "norte-noroeste"))
+
+
+def punto_cardinal(grados: float) -> tuple[str, str]:
+    """Grados náuticos -> (abreviatura, nombre) del rumbo de 16 puntos (sectores de 22,5°).
+
+    347,5°–11,25° es N, 11,25°–33,75° es NNE, etc. NaN -> ("—", "sin dirección").
+    """
+    if grados is None or not np.isfinite(grados):
+        return "—", "sin dirección"
+    return RUMBOS[int(np.floor((grados % 360.0) / 22.5 + 0.5)) % 16]
+
+
+def texto_direccion(grados: float) -> str:
+    """'247° OSO' o '—'."""
+    if grados is None or not np.isfinite(grados):
+        return "—"
+    g = round(float(grados)) % 360
+    return f"{g}° {punto_cardinal(g)[0]}"
 
 
 # ---------------------------------------------------------------- 1–3
@@ -151,7 +184,9 @@ def parametros_oleaje(a_enu: np.ndarray, fs: float, f1: float, f2: float,
     a = a - a.mean(axis=0)
     n = len(a)
     if nperseg is None:
-        nperseg = int(min(n, 2 ** int(np.floor(np.log2(max(n // 8, 16))))))
+        # Segmentos de ~n/4 (potencia de 2): unos 7 promedios con 50 % de traslape.
+        # Antes n/8: con 160 s a 25 Hz daba Δf ≈ 0,1 Hz y Tp en saltos de ±0,4 s.
+        nperseg = int(min(n, 2 ** int(np.floor(np.log2(max(n // 4, 16))))))
     kw = dict(fs=fs, nperseg=nperseg, window="hann", detrend="linear")
 
     f, s_zz = signal.welch(a[:, 2], **kw)
@@ -180,8 +215,65 @@ def parametros_oleaje(a_enu: np.ndarray, fs: float, f1: float, f2: float,
         theta_hacia = np.degrees(np.arctan2(b1, a1))
         direccion = float((270.0 - theta_hacia) % 360.0)
 
+    olas = olas_por_cruce_cero(elevacion(a[:, 2], fs, f1, f2), fs)
     return ResultadoOleaje(hm0=4.0 * np.sqrt(m0), tp=tp, direccion=direccion, m0=m0,
-                           f=f, s_eta=s_eta, banda=(f1, f2))
+                           f=f, s_eta=s_eta, banda=(f1, f2), **olas)
+
+
+# ---------------------------------------------------------------- 8
+BORDE = 0.05  # fracción de cada extremo con ventana de Tukey; esas olas se descartan
+
+
+def elevacion(az: np.ndarray, fs: float, f1: float, f2: float) -> np.ndarray:
+    """η(t) en m desde la aceleración vertical: η̂(f) = −â(f)/(2πf)² en [f1, f2], 0 fuera.
+
+    Ventana de Tukey (5 % por lado) para que los bordes no metan saltos; las olas
+    de esos bordes no se cuentan (olas_por_cruce_cero).
+    """
+    z = np.asarray(az, float)
+    z = z - z.mean()
+    n = len(z)
+    f = np.fft.rfftfreq(n, 1.0 / fs)
+    banda = (f >= f1) & (f <= f2) & (f > 0)
+    h = np.zeros_like(f)
+    h[banda] = -1.0 / (2 * np.pi * f[banda]) ** 2
+    return np.fft.irfft(np.fft.rfft(z * signal.windows.tukey(n, 2 * BORDE)) * h, n)
+
+
+def olas_por_cruce_cero(eta: np.ndarray, fs: float) -> dict:
+    """Olas por cruce por cero ascendente: H = cresta − valle entre dos cruces, T = tiempo entre cruces."""
+    n = len(eta)
+    zc = np.where((eta[:-1] < 0) & (eta[1:] >= 0))[0]
+    zc = zc[(zc >= BORDE * n) & (zc <= (1 - BORDE) * n)]
+    if len(zc) < 2:
+        return {"n_olas": 0}
+    alturas = np.array([eta[a:b + 1].max() - eta[a:b + 1].min() for a, b in zip(zc[:-1], zc[1:])])
+    # instante del cruce interpolado, para que T no quede en múltiplos de 1/fs
+    t = (zc + eta[zc] / (eta[zc] - eta[zc + 1])) / fs
+    periodos = np.diff(t)
+    tercio = np.sort(alturas)[::-1][:max(1, len(alturas) // 3)]
+    return {"n_olas": len(alturas), "h_media": float(alturas.mean()), "h_tercio": float(tercio.mean()),
+            "h_max": float(alturas.max()), "t_media": float(periodos.mean())}
+
+
+# ---------------------------------------------------------------- calibración en reposo
+GIRO_REPOSO_MAX_DPS = 0.5  # [PROPUESTA] desviación máxima del giro para aceptar "quieta" (reposo medido: 0,03 °/s)
+
+
+def sesgo_giro_en_reposo(gir_c, esc: Escalas | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Sesgo del giróscopo (rad/s, 3) con la boya quieta: la media de cada eje.
+
+    Devuelve (sesgo rad/s, desviación °/s). ValueError si la boya se movió
+    (desviación de algún eje > GIRO_REPOSO_MAX_DPS). El sesgo cambia con la
+    temperatura (2,98 -> 3,24 °/s en 40 min, 2026-12-17): medir en cada sesión.
+    """
+    esc = esc or Escalas()
+    g = np.asarray(gir_c, float) * esc.gir
+    desv = np.degrees(g.std(axis=0))
+    if np.any(desv > GIRO_REPOSO_MAX_DPS):
+        raise ValueError(f"la boya no estaba quieta: desviación del giro {np.round(desv, 2).tolist()} °/s "
+                         f"(máximo {GIRO_REPOSO_MAX_DPS} °/s)")
+    return g.mean(axis=0), desv
 
 
 def procesar_rafaga(acc_c, gir_c, mag_c, fs: float, f1: float, f2: float,

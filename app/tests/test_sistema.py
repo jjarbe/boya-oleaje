@@ -33,3 +33,39 @@ def test_guardar_angulos_y_buzzer_en_la_estacion(tmp_path):
             sis.fijar_angulos([0, 0, 0, 999])
     finally:
         sis.detener()
+
+
+def test_guardar_calibracion_conserva_otras_claves(tmp_path):
+    import json
+    from boya_app.registro import guardar_calibracion
+    ruta = tmp_path / "calibracion.json"
+    ruta.write_text(json.dumps({"hierro_duro": [1, 2, 3]}))
+    guardar_calibracion(ruta, {"sesgo_gir": [0.1, 0.2, 0.3]})
+    d = json.loads(ruta.read_text())
+    assert d == {"hierro_duro": [1, 2, 3], "sesgo_gir": [0.1, 0.2, 0.3]}
+
+
+def test_resultados_csv_con_columnas_nuevas_aparta_el_viejo(tmp_path):
+    from boya_app.registro import anotar_resultado
+    anotar_resultado(tmp_path, {"a": 1, "b": 2})
+    anotar_resultado(tmp_path, {"a": 1, "b": 2, "c": 3})
+    assert (tmp_path / "resultados.csv").read_text().splitlines()[0] == "a,b,c"
+    assert len(list(tmp_path.glob("resultados_hasta_*.csv"))) == 1
+
+
+def test_calibrar_sesgo_con_la_ultima_rafaga(tmp_path):
+    import numpy as np
+    from boya_app.procesamiento import Escalas
+    cfg = config.cargar()
+    cfg.archivo_calibracion = str(tmp_path / "calibracion.json")  # ruta absoluta: no toca el del repo
+    sis = Sistema(cfg)
+    with pytest.raises(ValueError, match="todavía no hay"):
+        sis.calibrar_sesgo_giro()
+    x = np.zeros((1500, 9))
+    x[:, 3] = round(np.deg2rad(3.0) / Escalas().gir)  # 3 °/s en x, quieta
+    sis._ultima_rafaga = (7, x)
+    sis.calibrar_sesgo_giro()
+    assert np.degrees(cfg.calibracion().sesgo_gir) == pytest.approx([3.0, 0, 0], abs=0.01)
+    x[:, 4] = np.round(np.deg2rad(20) * np.sin(np.arange(1500) / 5) / Escalas().gir)  # se movió
+    with pytest.raises(ValueError, match="no estaba quieta"):
+        sis.calibrar_sesgo_giro()

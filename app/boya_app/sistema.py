@@ -17,8 +17,8 @@ import numpy as np
 from . import protocolo as p
 from .config import Config
 from .nube import ThingSpeak
-from .procesamiento import ResultadoOleaje, procesar_rafaga
-from .registro import a_rejilla_uniforme, anotar_resultado, guardar_rafaga, leer_rafaga
+from .procesamiento import ResultadoOleaje, procesar_rafaga, sesgo_giro_en_reposo, texto_direccion
+from .registro import a_rejilla_uniforme, anotar_resultado, guardar_calibracion, guardar_rafaga, leer_rafaga
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +78,7 @@ class Sistema:
         self._numero_rafaga = 0
         self._ultima_muestra = 0.0
         self._parar = threading.Event()
+        self._ultima_rafaga: tuple[int, np.ndarray] | None = None  # (número, datos en rejilla) para calibrar
 
     # ------------------------------------------------ conexión
     def iniciar(self) -> None:
@@ -250,6 +251,22 @@ class Sistema:
         self._msg(f"Ráfaga {numero}: {len(datos)} muestras guardadas en {ruta.name}")
         threading.Thread(target=self._procesar, args=(datos, numero, ruta.name), daemon=True).start()
 
+    def calibrar_sesgo_giro(self) -> np.ndarray:
+        """Toma la última ráfaga procesada (boya QUIETA) como reposo y guarda el sesgo
+        del giróscopo en calibracion.json. Se aplica desde la ráfaga siguiente.
+        ValueError si no hay ráfaga o si la boya se movió."""
+        if self._ultima_rafaga is None:
+            raise ValueError("todavía no hay una ráfaga procesada en esta sesión")
+        numero, x = self._ultima_rafaga
+        sesgo, desv = sesgo_giro_en_reposo(x[:, 3:6], self.cfg.escalas)
+        guardar_calibracion(self.cfg.ruta_calibracion, {
+            "sesgo_gir": [round(float(v), 7) for v in sesgo],
+            "sesgo_gir_origen": f"ráfaga {numero} en reposo, {time.strftime('%Y-%m-%d %H:%M')}, "
+                                f"desviación {np.round(desv, 3).tolist()} °/s"})
+        dps = np.degrees(sesgo)
+        self._msg(f"Sesgo del giro guardado (ráfaga {numero}): {dps[0]:.3f}, {dps[1]:.3f}, {dps[2]:.3f} °/s")
+        return sesgo
+
     def procesar_archivo(self, ruta) -> None:
         """Procesa un CSV descargado de la microSD (o guardado por el PC)."""
         meta, datos = leer_rafaga(ruta)
@@ -264,6 +281,7 @@ class Sistema:
                 self._msg(f"Ráfaga {numero}: menos de 60 s de datos, no se procesa")
                 return
             x, faltantes = a_rejilla_uniforme(datos, fs)
+            self._ultima_rafaga = (numero, x)
             r = procesar_rafaga(x[:, 0:3], x[:, 3:6], x[:, 6:9], fs, self.cfg.f1, self.cfg.f2,
                                 self.cfg.escalas, self.cfg.calibracion())
             confiable = faltantes <= MAX_FALTANTES
@@ -273,14 +291,17 @@ class Sistema:
             self.est.nivel = nivel
             anotar_resultado(self.cfg.carpeta_datos, {
                 "hora": res.hora, "rafaga": numero, "hm0_m": round(r.hm0, 4), "tp_s": round(r.tp, 3),
-                "direccion_deg": round(r.direccion, 1), "faltantes": round(faltantes, 4),
+                "direccion_deg": round(r.direccion, 1), "rumbo": texto_direccion(r.direccion).split(" ")[-1],
+                "n_olas": r.n_olas, "h_media_m": round(r.h_media, 4), "h_tercio_m": round(r.h_tercio, 4),
+                "h_max_m": round(r.h_max, 4), "t_media_s": round(r.t_media, 3), "faltantes": round(faltantes, 4),
                 "confiable": confiable, "nivel": nivel, "archivo": archivo})
             e = self.est.ultimo_estado
             self.nube.publicar({1: r.hm0, 2: r.tp, 3: r.direccion, 4: nivel,
                                 5: (e.vbat_mv / 1000.0) if e else math.nan,
                                 6: self.est.enlace.perdidos if self.est.enlace else math.nan,
                                 7: int(e.banderas) if e else math.nan})
-            self._msg(f"Ráfaga {numero}: Hm0={r.hm0:.3f} m, Tp={r.tp:.2f} s, θ={r.direccion:.0f}°"
+            self._msg(f"Ráfaga {numero}: Hm0={r.hm0:.3f} m, Tp={r.tp:.2f} s, θ={texto_direccion(r.direccion)}; "
+                      f"{r.n_olas} olas, H media={r.h_media:.3f} m, H1/3={r.h_tercio:.3f} m, T media={r.t_media:.2f} s"
                       + ("" if confiable else f" (NO confiable: {faltantes:.0%} perdido)"))
         except Exception as e:
             log.exception("Procesamiento")
