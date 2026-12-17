@@ -157,16 +157,16 @@ Supuestos e incertidumbres:
 - **Puerto serie:** al abrirlo, Linux da un pulso en DTR/RTS y el ESP32 se reinicia (~1 s). Es normal; la app deja DTR y RTS en reposo.
 - **Banco, paso 5 (2026-12-14):** servo SG92R en la estación (P13, 5V del USB), se mueve con los niveles de prueba de la app. La estación cambia de `/dev/ttyUSB*` al reconectar: identificar las placas por la MAC.
 - **App (2026-12-14):** procesa ráfagas sin magnetómetro (Madgwick IMU, θ vacía) y toma fs de la boya. Ráfaga a mano de 120 s: Hm0 0,039 m, Tp 4,27 s (sin validar).
-- **Banco, paso 7 (en curso, 2026-12-14):** MH-CD42 con la 18650. La celda llegó con 3,48 V y el MH-CD42 cortaba la salida al arrancar el ESP32; se está cargando por VIN con un cargador de 5 V. Interruptor dañado: en el banco se reemplaza por un cable.
+- **Banco, paso 7 (2026-12-17):** boya solo con la 18650 y el MH-CD42 (interruptor nuevo), sin USB, vista por radio desde la estación. Ráfaga de 60 s: 1500/1500 muestras, 0 perdidas; quieta da Hm0 = 0,000 m. Con el WiFi en 0 durante 3 min el MH-CD42 **no** cortó la salida (paquetes continuos, peor hueco 1,4 s = el estado de cada segundo). Falta repetirlo más largo y con la boya cerrada.
 - **Magnetómetro (2026-12-15, rama `magnetometro`):** GY-273 = QMC5883P en 0x2C, bandera MAG_OK (bit 7). En reposo |B| ≈ 90 µT sin calibrar (alto: metal o corrientes cerca) [VERIFICAR].
 - **Radio (2026-12-15):** RF24 1.6.2 tiene un error (`errHandler` revisa el puntero y no su valor) y `write()` se queda en un bucle si la transmisión no termina; con un cable flojo del NRF24 congelaba la boya. Se usa `writeFast` + `txStandBy(0)`, acotado a ~95 ms. Si la radio falla, fs baja (síntoma). Con el NRF24 bien conectado: 250/250 muestras a 25,00 Hz.
 - **Placa de borneras (2026-12-17):** boya rearmada en la SCREW-ESP32-DEV38: GY-91, GY-273, microSD y NRF24 bien; ráfaga de 10 s con 250/250 a 25 Hz; \|B\| ≈ 43 µT en reposo. Interruptor instalado entre OUT-5V del MH-CD42 y el 5V: apagado cuando la boya va por USB.
 - **Estación completa (2026-12-17, rama `ajustes-estacion`):** enlace 250/250 con 0 perdidos; servo y buzzer pasivo (P27) suenan y se mueven con los tres niveles; el buzzer suena suave. Ángulos, tonos, intervalo y duración se ajustan desde la app (pestaña Estación) y la estación los guarda en su NVS (líneas `K`, `A`, `P`, `B`, `T`, ver docs/protocolo.md); probado que sobreviven a un reinicio.
 - **App de la estación (2026-12-17):** calibración del servo y ajustes del buzzer probados por el usuario en la app: bien.
-- **Sin probar con hardware:** OTA, descarga de CSV por WiFi desde el celular, dirección con el magnetómetro, boya con batería.
+- **Sin probar con hardware:** OTA, descarga de CSV por WiFi desde el celular, dirección con el magnetómetro.
 
 ### Pendientes inmediatos (al retomar)
-1. Paso 7: terminar la carga (4,1-4,2 V en reposo), soldar cables cortos celda–MH-CD42, boya sin USB: enlace, ráfaga de 60 s y prueba de apagado del MH-CD42 con el WiFi en 0 durante 3 min.
+1. Paso 7: hecho en banco. Queda medir la autonomía (horas con la celda llena) y repetir la prueba de apagado con la boya cerrada.
 2. Probar la descarga de `R00002.csv` por WiFi (`BOYA-01`) y la carga por OTA.
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
