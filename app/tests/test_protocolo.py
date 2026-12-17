@@ -1,5 +1,6 @@
 """El protocolo de líneas de Python debe coincidir con comun/protocolo/protocolo.h."""
 
+import pytest
 import re
 from pathlib import Path
 
@@ -62,5 +63,14 @@ def test_ajustes_de_la_estacion():
 
 def test_limites_iguales_al_firmware():
     cfg = (Path(__file__).resolve().parents[2] / "firmware_estacion" / "include" / "config.h").read_text()
-    for nombre in ("TONO_MIN_HZ", "TONO_MAX_HZ", "PITIDO_MIN_MS", "PITIDO_MAX_MS", "CADA_MIN_MS", "CADA_MAX_MS"):
+    for nombre in ("TONO_MIN_HZ", "TONO_MAX_HZ", "PITIDO_MIN_MS", "PITIDO_MAX_MS", "CADA_MIN_MS", "CADA_MAX_MS",
+                   "NIVEL_PRUEBA_MAX_S"):
         assert int(re.search(rf"#define {nombre}\s+(\d+)", cfg).group(1)) == getattr(p, nombre), nombre
+
+
+def test_linea_prueba_nivel():
+    assert p.linea_prueba_nivel(3, 10) == "Q,3,10\n"
+    assert p.linea_prueba_nivel(-1, 1) == "Q,-1,1\n"
+    for malos in [(4, 10), (2, 0), (2, 61), (-2, 5)]:
+        with pytest.raises(ValueError):
+            p.linea_prueba_nivel(*malos)

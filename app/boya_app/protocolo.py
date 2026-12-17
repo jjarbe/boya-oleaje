@@ -17,6 +17,7 @@ Solo la estación (la boya las ignora; no pasan por el NRF24):
   P,<angulo>                   posición de prueba para calibrar; -1 la termina
   B,<t1>,<t2>,<t3>,<cada_ms>,<pitido_ms>   tonos (Hz, 0 = silencio) y ritmo, se guarda
   T,<hz>,<ms>                  pitido de prueba
+  Q,<nivel>,<s>                nivel de prueba por s segundos (1–60), aunque la boya no transmita; -1 termina
 """
 
 from __future__ import annotations
@@ -91,6 +92,7 @@ class AjustesEstacion:
 TONO_MIN_HZ, TONO_MAX_HZ = 50, 10000
 PITIDO_MIN_MS, PITIDO_MAX_MS = 20, 5000
 CADA_MIN_MS, CADA_MAX_MS = 300, 600000
+NIVEL_PRUEBA_MAX_S = 60
 
 
 def interpretar(linea: str):
@@ -163,3 +165,11 @@ def linea_tono_prueba(hz: int, ms: int) -> str:
     if not (TONO_MIN_HZ <= hz <= TONO_MAX_HZ and PITIDO_MIN_MS <= ms <= PITIDO_MAX_MS):
         raise ValueError("tono de prueba fuera de rango")
     return f"T,{hz},{ms}\n"
+
+
+def linea_prueba_nivel(nivel: int, segundos: int) -> str:
+    """Nivel de prueba en la estación; manda sobre la falla segura (sirve sin la boya)."""
+    nivel, segundos = int(nivel), int(segundos)
+    if not (-1 <= nivel <= 3 and 1 <= segundos <= NIVEL_PRUEBA_MAX_S):
+        raise ValueError(f"prueba de nivel fuera de rango (nivel -1 a 3; 1 a {NIVEL_PRUEBA_MAX_S} s)")
+    return f"Q,{nivel},{segundos}\n"

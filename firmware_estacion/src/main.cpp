@@ -41,6 +41,8 @@ static int anguloNivel[4];
 static int tonoNivel[4];
 static uint32_t pitidoMs = BUZZER_PITIDO_MS;
 static uint32_t cadaMs = BUZZER_CADA_MS;
+static int nivelPrueba = -1;  // >= 0: nivel de prueba (Q), se aplica aunque la boya no transmita
+static uint32_t nivelPruebaHastaMs = 0;
 static int servoPrueba = -1;  // >= 0: ángulo de calibración en curso
 static uint32_t servoPruebaDesdeMs = 0;
 static Preferences prefs;
@@ -237,6 +239,15 @@ static void procesarLinea(const String &l) {
     if (leerEnteros(l, v, 2) != 2 || v[0] < TONO_MIN_HZ || v[0] > TONO_MAX_HZ || v[1] < PITIDO_MIN_MS ||
         v[1] > PITIDO_MAX_MS) { Serial.println("I,tono de prueba rechazado"); return; }
     pitar(v[0], v[1]);
+  } else if (l.startsWith("Q,")) {
+    if (leerEnteros(l, v, 2) != 2 || v[0] > 3 || v[1] < 1 || v[1] > NIVEL_PRUEBA_MAX_S) {
+      Serial.println("I,prueba de nivel rechazada (nivel 0-3 o -1; 1 a 60 s)");
+      return;
+    }
+    if (v[0] < 0) { nivelPrueba = -1; Serial.println("I,prueba de nivel terminada"); return; }
+    nivelPrueba = v[0];
+    nivelPruebaHastaMs = millis() + (uint32_t)v[1] * 1000;
+    Serial.printf("I,prueba de nivel %d durante %ld s\n", nivelPrueba, v[1]);
   } else if (l.startsWith("N,")) {
     int nivel = l.substring(2).toInt();
     if (nivel >= 0 && nivel <= 3) { nivelPc = nivel; ultimoNivelMs = millis(); }
@@ -297,7 +308,12 @@ void loop() {
   uint32_t ahora = millis();
   bool boyaViva = ultimoPaqueteMs != 0 && ahora - ultimoPaqueteMs < TIMEOUT_BOYA_MS;
   bool pcVivo = ultimoNivelMs != 0 && ahora - ultimoNivelMs < TIMEOUT_PC_MS;
-  aplicarNivel((boyaViva && pcVivo) ? nivelPc : 0);
+  if (nivelPrueba >= 0 && (int32_t)(ahora - nivelPruebaHastaMs) >= 0) {
+    nivelPrueba = -1;
+    Serial.println("I,prueba de nivel terminada");
+  }
+  // La prueba (Q) manda sobre la falla segura: sirve para revisar servo y buzzer sin la boya.
+  aplicarNivel(nivelPrueba >= 0 ? nivelPrueba : ((boyaViva && pcVivo) ? nivelPc : 0));
   atenderServoPrueba();
   atenderBuzzer();
 

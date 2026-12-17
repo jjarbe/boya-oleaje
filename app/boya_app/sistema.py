@@ -243,8 +243,12 @@ class Sistema:
         return nivel
 
     def probar_nivel(self, nivel: int, segundos: float = 10) -> None:
+        """Nivel de prueba: la estación lo aplica aunque la boya no transmita (línea Q).
+        Con la boya conectada directo (sin estación) se usa la línea N como antes."""
+        segundos = int(min(max(segundos, 1), p.NIVEL_PRUEBA_MAX_S))
         self.est.nivel_prueba = nivel
         self.est.prueba_hasta = time.monotonic() + segundos
+        self._escribir(p.linea_prueba_nivel(nivel, segundos))
 
     # ------------------------------------------------ ajustes de la estación (servo y buzzer)
     # Se guardan en la estación (NVS); la app muestra lo que ella reporta en la línea K.

@@ -61,6 +61,7 @@ El mismo formato sirve para la estación y para la boya conectada directo al PC.
 | `P,angulo` | PC → estación | posición de prueba para calibrar (0–180), dura 30 s; `-1` la termina |
 | `B,t1,t2,t3,cada_ms,pitido_ms` | PC → estación | tonos 0 o 50–10000 Hz; pitido 20–5000 ms, menor que el intervalo (300–600000 ms); se guarda en la NVS |
 | `T,hz,ms` | PC → estación | pitido de prueba |
+| `Q,nivel,s` | PC → estación | nivel de prueba (0–3) durante s segundos (1–60); manda sobre la falla segura, así que sirve sin la boya; `-1` la termina |
 
 Las líneas `K`, `A`, `P`, `B` y `T` no pasan por el NRF24 y la boya las ignora.
 Si un valor está fuera de rango, la estación responde con una línea `I,…rechazado…`

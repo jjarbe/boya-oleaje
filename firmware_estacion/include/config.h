@@ -40,6 +40,7 @@ static const int ANGULO_NIVEL[4] = {0, 45, 90, 135};
 // Al calibrar, la posición de prueba (línea P) se mantiene este tiempo y luego
 // el servo vuelve al ángulo del nivel. [PROPUESTA]
 #define SERVO_PRUEBA_MS    30000
+#define NIVEL_PRUEBA_MAX_S 60          // prueba de nivel desde la app (línea Q), aunque la boya no transmita
 
 // ---------------------------------------------------------------- Buzzer pasivo
 // Valores de fábrica; la app los cambia (línea B) y se guardan en la NVS.

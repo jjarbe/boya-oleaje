@@ -98,7 +98,7 @@ cd app && python3.13 -m venv .venv && . .venv/bin/activate && pip install -r req
 cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de ThingSpeak
 python -m boya_app --simulado            # sin hardware; secciones directas: /?seccion=rafagas|estacion|boya|registro
 python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
-python -m pytest                         # 50 pruebas
+python -m pytest                         # 52 pruebas
 bash iniciar_app.sh                      # busca /dev/ttyUSB*, arranca la app y abre el navegador (o solo lo abre si ya corre)
 # Acceso directo "App Boya de oleaje" (escritorio y menú) -> ~/.local/bin/boya-app: monta "Nuevo vol" y llama a iniciar_app.sh
 
@@ -173,7 +173,7 @@ Supuestos e incertidumbres:
 - **Magnetómetro (2026-12-15, rama `magnetometro`):** GY-273 = QMC5883P en 0x2C, bandera MAG_OK (bit 7). En reposo |B| ≈ 90 µT sin calibrar (alto: metal o corrientes cerca) [VERIFICAR].
 - **Radio (2026-12-15):** RF24 1.6.2 tiene un error (`errHandler` revisa el puntero y no su valor) y `write()` se queda en un bucle si la transmisión no termina; con un cable flojo del NRF24 congelaba la boya. Se usa `writeFast` + `txStandBy(0)`, acotado a ~95 ms. Si la radio falla, fs baja (síntoma). Con el NRF24 bien conectado: 250/250 muestras a 25,00 Hz.
 - **Placa de borneras (2026-12-17):** boya rearmada en la SCREW-ESP32-DEV38: GY-91, GY-273, microSD y NRF24 bien; ráfaga de 10 s con 250/250 a 25 Hz; \|B\| ≈ 43 µT en reposo. Interruptor instalado entre OUT-5V del MH-CD42 y el 5V: apagado cuando la boya va por USB.
-- **Estación completa (2026-12-17, rama `ajustes-estacion`):** enlace 250/250 con 0 perdidos; servo y buzzer pasivo (P27) suenan y se mueven con los tres niveles; el buzzer suena suave. Ángulos, tonos, intervalo y duración se ajustan desde la app (pestaña Estación) y la estación los guarda en su NVS (líneas `K`, `A`, `P`, `B`, `T`, ver docs/protocolo.md); probado que sobreviven a un reinicio.
+- **Estación completa (2026-12-17, rama `ajustes-estacion`):** enlace 250/250 con 0 perdidos; servo y buzzer pasivo (P27) suenan y se mueven con los tres niveles; el buzzer suena suave. Ángulos, tonos, intervalo y duración se ajustan desde la app (pestaña Estación) y la estación los guarda en su NVS (líneas `K`, `A`, `P`, `B`, `T`, ver docs/protocolo.md). Los botones de prueba de nivel usan la línea `Q`, que manda sobre la falla segura: funcionan aunque la boya esté apagada (2026-12-17); probado que sobreviven a un reinicio.
 - **App de la estación (2026-12-17):** calibración del servo y ajustes del buzzer probados por el usuario en la app: bien.
 - **OTA y descarga por WiFi (2026-12-17):** con la boya en batería, el PC conectado a `BOYA-01` descargó `R00019.csv` (76 KB) y cargó el firmware por OTA (espota.py); la boya reinició y siguió transmitiendo. Las claves salieron del repositorio (`secretos.h`, `secretos.ini`) y la boya ya tiene claves nuevas: la vieja se rechaza.
 - **Descarga desde el celular (2026-12-17):** bien, con la clave nueva de `BOYA-01`. Un apagado de la boya ese día fue porque la batería estaba desconectada, no un corte del MH-CD42.
