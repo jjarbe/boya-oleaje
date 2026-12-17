@@ -180,3 +180,12 @@ Cada paso se prueba con el monitor serie (`pio device monitor`) antes de seguir.
 | 6 | DS1302 (próxima semana) | Al arrancar ya no sale `DS1302 no detectado`; `I,reloj: hora valida` después de *Sincronizar con el PC* |
 | 7 | Batería: MH-CD42, 18650 e interruptor | La boya funciona sin USB y la salida no se apaga en reposo |
 | 8 | LC76G (fase de campo) | Requiere cielo abierto |
+
+## Montaje en el casco [PROPUESTA]
+
+- **Abajo:** celda 18650 y MH-CD42 (lo más pesado baja el centro de gravedad). Cables celda–módulo cortos y soldados.
+- **Centro:** GY-91 rígido (atornillado o pegado, sin espuma), Z vertical, cerca del eje de la boya. GY-273 fijo al GY-91 con las flechas X/Y paralelas a las del GY-91, lo más lejos posible de la celda, del MH-CD42, del interruptor y de tornillos metálicos (usar nylon). Marcar por fuera la dirección del eje X y fotografiar el montaje antes de cerrar (para los ejes del magnetómetro en la app).
+- **Arriba, sobre la línea de flotación:** antena del NRF24 vertical (mejor asomada fuera del casco con pasacable sellado) y el ESP32 (su antena impresa da el WiFi de mantenimiento). Espacio reservado para el GNSS mirando al cielo.
+- **Acceso:** interruptor y carga por VIN sin desarmar.
+- Cables sujetos (amarres o silicona caliente) y sílica gel.
+- **Antes de sellar:** enlace a la distancia del canal, ráfaga, prueba de apagado del MH-CD42 y OTA con la boya cerrada.

@@ -170,12 +170,12 @@ Supuestos e incertidumbres:
 - **Estación completa (2026-12-17, rama `ajustes-estacion`):** enlace 250/250 con 0 perdidos; servo y buzzer pasivo (P27) suenan y se mueven con los tres niveles; el buzzer suena suave. Ángulos, tonos, intervalo y duración se ajustan desde la app (pestaña Estación) y la estación los guarda en su NVS (líneas `K`, `A`, `P`, `B`, `T`, ver docs/protocolo.md); probado que sobreviven a un reinicio.
 - **App de la estación (2026-12-17):** calibración del servo y ajustes del buzzer probados por el usuario en la app: bien.
 - **OTA y descarga por WiFi (2026-12-17):** con la boya en batería, el PC conectado a `BOYA-01` descargó `R00019.csv` (76 KB) y cargó el firmware por OTA (espota.py); la boya reinició y siguió transmitiendo. Las claves salieron del repositorio (`secretos.h`, `secretos.ini`) y la boya ya tiene claves nuevas: la vieja se rechaza.
-- **Apagado sin explicar (2026-12-17):** después de la prueba de 3 min, la boya en batería dejó de transmitir y hubo que volver a encenderla. Causa sin confirmar (¿corte del MH-CD42 por bajo consumo, celda baja o interruptor?) [VERIFICAR antes de sellar].
-- **Sin probar con hardware:** descarga de CSV desde el celular, dirección con el magnetómetro.
+- **Descarga desde el celular (2026-12-17):** bien, con la clave nueva de `BOYA-01`. Un apagado de la boya ese día fue porque la batería estaba desconectada, no un corte del MH-CD42.
+- **Sin probar con hardware:** dirección con el magnetómetro.
 
 ### Pendientes inmediatos (al retomar)
 1. Paso 7: hecho en banco. Queda medir la autonomía (horas con la celda llena) y repetir la prueba de apagado con la boya cerrada.
-2. Descarga de CSV desde el celular (desde el PC ya funciona). Averiguar el apagado de la boya en batería.
+2. Montaje en el casco (criterios en `docs/conexiones.md`) y pruebas con la boya cerrada.
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
