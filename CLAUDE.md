@@ -171,6 +171,12 @@ Supuestos e incertidumbres:
 - **App de la estación (2026-12-17):** calibración del servo y ajustes del buzzer probados por el usuario en la app: bien.
 - **OTA y descarga por WiFi (2026-12-17):** con la boya en batería, el PC conectado a `BOYA-01` descargó `R00019.csv` (76 KB) y cargó el firmware por OTA (espota.py); la boya reinició y siguió transmitiendo. Las claves salieron del repositorio (`secretos.h`, `secretos.ini`) y la boya ya tiene claves nuevas: la vieja se rechaza.
 - **Descarga desde el celular (2026-12-17):** bien, con la clave nueva de `BOYA-01`. Un apagado de la boya ese día fue porque la batería estaba desconectada, no un corte del MH-CD42.
+- **Pruebas previas al canal (2026-12-17, boya cerrada, IMU sola):**
+  - Reposo 10 min: 15000/15000 muestras; Hm0 falso 2,0 mm con f1 = 0,2 Hz (15,7 mm con 0,05 Hz); sesgo del giro X ≈ 3,0–3,2 °/s, cambia con la temperatura (medir 2 min quieta en cada sesión).
+  - Movimiento a mano entre rayas a 20 cm (160 s): ciclo de 2 s → H 21,9 cm, T 2,20 s; ciclo de 3 s → H 20,0 cm, T 2,99 s (cruce por cero). Para una senoide Hm0 = √2·H, así que con olas regulares hay que comparar H por cruce por cero, no Hm0.
+  - Radio a ~10 m con la boya cerrada, `RF24_PA_LOW`: 3000/3000. Falta 25 m (hacerlo al llegar al canal).
+  - Flota (prueba de burbujas sin fugas). Autonomía sin medir.
+  - Servo por umbrales con la app (H1 = 0,05, H2 = 0,20 m solo de prueba, ráfagas de 60 s): verde 0,000 m, amarillo 0,099 m, rojo 0,213 m; la estación aplicó 1, 2 y 3. Ráfagas de 60 s dan Hm0 inestable (resolución 0,1 Hz): en el canal usar 180–300 s.
 - **Sin probar con hardware:** dirección con el magnetómetro.
 
 ### Pendientes inmediatos (al retomar)
@@ -178,6 +184,7 @@ Supuestos e incertidumbres:
 2. Montaje en el casco (criterios en `docs/conexiones.md`) y pruebas con la boya cerrada.
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
+5. App: H y T por cruce por cero, segmentos de Welch más largos y restar el sesgo del giro medido en reposo.
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
 7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.
