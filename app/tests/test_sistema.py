@@ -114,3 +114,21 @@ def test_buscar_puerto_auto(monkeypatch):
     assert buscar_puerto() == "/dev/ttyUSB1"
     monkeypatch.setattr(list_ports, "comports", lambda: [SimpleNamespace(device="/dev/ttyS0")])
     assert buscar_puerto() is None
+
+
+def test_configurar_thingspeak_guarda_en_config(tmp_path):
+    import shutil
+    import tomllib
+    ruta = tmp_path / "config.toml"
+    shutil.copy(config.RAIZ_APP / "config.ejemplo.toml", ruta)
+    cfg = config.cargar(ruta)
+    cfg.carpeta_datos = tmp_path
+    sis = Sistema(cfg)
+    with pytest.raises(ValueError, match="falta la clave"):
+        sis.configurar_thingspeak("", True)
+    with pytest.raises(ValueError, match="número"):
+        sis.configurar_thingspeak("ABC", True, "canal-1")
+    sis.configurar_thingspeak("ABC123", True, "987654")
+    ts = tomllib.loads(ruta.read_text())["thingspeak"]
+    assert ts["activo"] is True and ts["clave_escritura"] == "ABC123" and ts["canal"] == "987654"
+    assert sis.nube.activo and sis.nube.enlace_canal.endswith("/987654")

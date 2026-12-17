@@ -35,6 +35,7 @@ class Config:
     ts_activo: bool = False
     ts_clave: str = ""
     ts_intervalo_s: int = 20
+    ts_canal: str = ""  # Channel ID, para el enlace de la vista pública
     puerto_web: int = 8080
     carpeta_datos: Path = field(default_factory=lambda: RAIZ_APP / "datos")
     ruta: Path | None = None  # archivo del que se cargó
@@ -85,37 +86,45 @@ def cargar(ruta: Path | None = None) -> Config:
     c.ts_activo = ts.get("activo", c.ts_activo)
     c.ts_clave = ts.get("clave_escritura", c.ts_clave)
     c.ts_intervalo_s = ts.get("intervalo_min_s", c.ts_intervalo_s)
+    c.ts_canal = str(ts.get("canal", c.ts_canal))
     c.puerto_web = web.get("puerto", c.puerto_web)
     return c
 
 
-def _toml_float(x: float) -> str:
-    return "nan" if math.isnan(x) else f"{x:g}"
+def _toml(x) -> str:
+    if isinstance(x, bool):
+        return "true" if x else "false"
+    if isinstance(x, (int, float)):
+        return "nan" if isinstance(x, float) and math.isnan(x) else f"{x:g}"
+    return json.dumps(str(x), ensure_ascii=False)  # cadena TOML básica (comillas y escapes como JSON)
 
 
-def guardar_umbrales(ruta: Path, h1: float, h2: float) -> None:
-    """Reescribe solo las líneas h1 y h2 de [alerta] en config.toml; conserva el resto
-    (comentarios y claves). Si faltan, las agrega a la sección (o crea la sección)."""
+def guardar_valores(ruta: Path, seccion: str, valores: dict) -> None:
+    """Reescribe solo las claves dadas de [seccion] en config.toml y conserva el resto
+    (comentarios y otras claves). Las que faltan se agregan a la sección (o se crea)."""
     lineas = Path(ruta).read_text().splitlines()
-    seccion, en_alerta, fin_alerta, hechas = None, False, None, set()
+    actual, fin, hechas = None, None, set()
     for i, linea in enumerate(lineas):
         m = re.match(r"\s*\[([^\]]+)\]", linea)
         if m:
-            seccion = m.group(1).strip()
-            if seccion == "alerta":
-                fin_alerta = i + 1
+            actual = m.group(1).strip()
+            if actual == seccion:
+                fin = i + 1
             continue
-        if seccion == "alerta":
-            fin_alerta = i + 1 if linea.strip() else fin_alerta
-            m = re.match(r"(\s*)(h1|h2)(\s*=\s*)([^#]*?)(\s*#.*)?$", linea)
-            if m:
-                valor = _toml_float(h1 if m.group(2) == "h1" else h2)
-                lineas[i] = f"{m.group(1)}{m.group(2)}{m.group(3)}{valor}{m.group(5) or ''}"
+        if actual == seccion:
+            fin = i + 1 if linea.strip() else fin
+            m = re.match(r'(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)("(?:[^"\\]|\\.)*"|[^#]*?)(\s*#.*)?$', linea)
+            if m and m.group(2) in valores:
+                lineas[i] = f"{m.group(1)}{m.group(2)}{m.group(3)}{_toml(valores[m.group(2)])}{m.group(5) or ''}"
                 hechas.add(m.group(2))
-    faltan = [f"{k} = {_toml_float(v)}" for k, v in (("h1", h1), ("h2", h2)) if k not in hechas]
+    faltan = [f"{k} = {_toml(v)}" for k, v in valores.items() if k not in hechas]
     if faltan:
-        if fin_alerta is None:
-            lineas += ["", "[alerta]"]
-            fin_alerta = len(lineas)
-        lineas[fin_alerta:fin_alerta] = faltan
+        if fin is None:
+            lineas += ["", f"[{seccion}]"]
+            fin = len(lineas)
+        lineas[fin:fin] = faltan
     Path(ruta).write_text("\n".join(lineas) + "\n")
+
+
+def guardar_umbrales(ruta: Path, h1: float, h2: float) -> None:
+    guardar_valores(ruta, "alerta", {"h1": float(h1), "h2": float(h2)})

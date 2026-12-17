@@ -50,3 +50,13 @@ def test_umbrales_en_la_interfaz():
             await user.should_see("Aplicados: sin umbrales", retries=10)
 
     asyncio.run(flujo())
+
+
+def test_tarjeta_thingspeak_en_la_interfaz():
+    async def flujo():
+        async with user_simulation(main_file=APP) as user:
+            await user.open("/?seccion=estacion")
+            await user.should_see("Monitoreo remoto (ThingSpeak)")
+            await user.should_see("Estado: desactivado", retries=10)
+
+    asyncio.run(flujo())

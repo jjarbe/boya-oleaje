@@ -98,7 +98,7 @@ cd app && python3.13 -m venv .venv && . .venv/bin/activate && pip install -r req
 cp config.ejemplo.toml config.toml      # ajustar puerto, umbrales, clave de ThingSpeak
 python -m boya_app --simulado            # sin hardware; secciones directas: /?seccion=rafagas|estacion|boya|registro
 python -m boya_app --puerto /dev/ttyUSB0 # con la estación (o la boya) por USB
-python -m pytest                         # 52 pruebas
+python -m pytest                         # 56 pruebas
 bash iniciar_app.sh                      # busca /dev/ttyUSB*, arranca la app y abre el navegador (o solo lo abre si ya corre)
 # Acceso directo "App Boya de oleaje" (escritorio y menú) -> ~/.local/bin/boya-app: monta "Nuevo vol" y llama a iniciar_app.sh
 
@@ -191,6 +191,7 @@ Supuestos e incertidumbres:
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
 5. App (rama `ajustes-procesamiento`): H y T por cruce por cero, Welch más largo, sesgo del giro y rumbos: hecho, falta probarlo con la boya.
+   ThingSpeak desde la app (Estación → Monitoreo remoto): clave, Channel ID y activar se guardan en `config.toml`; cada resultado entra a una cola en disco (`datos/thingspeak_pendientes.json`) con su hora (`created_at`) y se sube cuando hay internet. Falta crear el canal y probarlo.
    Umbrales H1 y H2 editables en la app (Estación → Umbrales de alerta): se guardan en `config.toml` y recalculan el nivel con la última ráfaga.
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.

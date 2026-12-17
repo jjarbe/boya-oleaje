@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import protocolo as p
-from .config import Config, guardar_umbrales
+from .config import Config, guardar_umbrales, guardar_valores
 from .nube import ThingSpeak
 from .procesamiento import ResultadoOleaje, procesar_rafaga, sesgo_giro_en_reposo, texto_direccion
 from .registro import a_rejilla_uniforme, anotar_resultado, guardar_calibracion, guardar_rafaga, leer_rafaga
@@ -80,7 +80,8 @@ class Sistema:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.est = EstadoSistema()
-        self.nube = ThingSpeak(cfg.ts_clave, cfg.ts_intervalo_s, cfg.ts_activo, aviso=self._msg)
+        self.nube = ThingSpeak(cfg.ts_clave, cfg.ts_intervalo_s, cfg.ts_activo, aviso=self._msg,
+                               ruta_pendientes=cfg.carpeta_datos / "thingspeak_pendientes.json", canal=cfg.ts_canal)
         self._puerto = None
         self._lock = threading.Lock()
         self._id_cmd = 0
@@ -241,6 +242,22 @@ class Sistema:
         self._msg(f"Umbrales H1 = {h1:g} m, H2 = {h2:g} m aplicados{guardado}; nivel {nivel}"
                   + (f" con la ráfaga {ultimo.rafaga} (Hm0 = {ultimo.oleaje.hm0:.3f} m)" if ultimo else ""))
         return nivel
+
+    def configurar_thingspeak(self, clave: str, activo: bool, canal: str = "") -> None:
+        """Clave de escritura, activo y Channel ID; se guardan en config.toml ([thingspeak])."""
+        clave, canal = (clave or "").strip(), str(canal or "").strip()
+        if activo and not clave:
+            raise ValueError("para activar ThingSpeak falta la clave de escritura (Write API Key)")
+        if canal and not canal.isdigit():
+            raise ValueError("el Channel ID es un número")
+        self.cfg.ts_clave, self.cfg.ts_activo, self.cfg.ts_canal = clave, bool(activo), canal
+        self.nube.configurar(clave, activo, canal)
+        guardado = ""
+        if self.cfg.ruta is not None and self.cfg.ruta.name == "config.toml":
+            guardar_valores(self.cfg.ruta, "thingspeak", {"activo": bool(activo), "clave_escritura": clave,
+                                                          "canal": canal})
+            guardado = " (guardado en config.toml)"
+        self._msg(f"ThingSpeak {'activado' if self.nube.activo else 'desactivado'}{guardado}")
 
     def probar_nivel(self, nivel: int, segundos: float = 10) -> None:
         """Nivel de prueba: la estación lo aplica aunque la boya no transmita (línea Q).

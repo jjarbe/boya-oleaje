@@ -26,7 +26,8 @@ h2 = nan
 [thingspeak]
 activo = false
 clave_escritura = ""      # Write API Key del canal
-intervalo_min_s = 20      # verificar el mínimo del plan gratuito
+intervalo_min_s = 20      # [VERIFICAR] mínimo del plan gratuito (~15 s)
+canal = ""                # Channel ID (número), para el enlace de la vista pública
 
 [web]
 puerto = 8080

@@ -335,6 +335,29 @@ def construir(sis: Sistema) -> None:
                                   if v is not None and not math.isnan(v)]
                         lbl_equiv.text = " · ".join(partes)
 
+                    with ui.card().classes("tarjeta w-full q-mt-md").props("flat bordered"):
+                        _seccion("Monitoreo remoto (ThingSpeak)", "cloud_upload",
+                                 "publica Hm0, Tp, θ y el nivel de cada ráfaga; sin internet los guarda en cola")
+                        lbl_ts = ui.label().classes("text-body2").style("white-space: pre-line")
+                        enl_ts = ui.link("", "", new_tab=True).classes("text-body2")
+                        with ui.row().classes("w-full items-start gap-3 q-mt-sm"):
+                            inp_ts_clave = ui.input("Write API Key", password=True, password_toggle_button=True,
+                                                    value=cfg.ts_clave).classes("w-64").props("outlined dense")
+                            inp_ts_canal = ui.input("Channel ID", value=cfg.ts_canal).classes("w-36") \
+                                .props("outlined dense")
+                            sw_ts = ui.switch("Publicar", value=cfg.ts_activo)
+                        with ui.row().classes("gap-2 q-mt-sm"):
+                            ui.button("Guardar", icon="save", on_click=lambda: _enviar(
+                                sis.configurar_thingspeak, inp_ts_clave.value, sw_ts.value, inp_ts_canal.value))
+                            ui.button("Enviar prueba", icon="send",
+                                      on_click=lambda: _enviar(sis.nube.probar)).props("outline")
+                            ui.button("Reintentar ahora", icon="refresh",
+                                      on_click=sis.nube.reintentar).props("flat")
+                        ui.label("Campos del canal: 1 Hm0 (m), 2 Tp (s), 3 dirección (°), 4 nivel, 5 batería (V), "
+                                 "6 paquetes perdidos, 7 banderas, 8 prueba. ThingSpeak gratuito acepta una "
+                                 f"entrada cada ~15 s; la app espera {cfg.ts_intervalo_s} s entre envíos.") \
+                            .classes("text-caption opacity-70")
+
                     num_h1.on_value_change(lambda _: _equivalencia())
                     num_h2.on_value_change(lambda _: _equivalencia())
                     _mostrar_umbrales()
@@ -566,6 +589,17 @@ def construir(sis: Sistema) -> None:
                                  f"Muestreo: {st.fs_hz} Hz · Ráfaga n.º {st.rafaga}\n"
                                  f"Último comando: {st.ultimo_cmd}"
                                  + (" (RECHAZADO)" if st.banderas & Bandera.CMD_RECHAZO else ""))
+
+            # ThingSpeak
+            nb = sis.nube
+            estado_ts = ("desactivado" if not nb.activo else
+                         "sin probar" if nb.conectado is None else "con internet" if nb.conectado else "SIN INTERNET")
+            lbl_ts.text = (f"Estado: {estado_ts} · en cola: {len(nb.pendientes)}\n"
+                           f"Último envío: {nb.ultimo_resultado}")
+            if enl_ts.props.get("href") != nb.enlace_canal:
+                enl_ts.text = f"Ver el canal: {nb.enlace_canal}" if nb.enlace_canal else ""
+                enl_ts.props["href"] = nb.enlace_canal
+                enl_ts.update()
 
             # resultados
             kpi_niv.text = NOMBRE_NIVEL[nivel]
