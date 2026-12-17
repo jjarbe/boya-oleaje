@@ -94,11 +94,12 @@ La HW-395 entra en la placa y su serigrafía coincide con la de las borneras.
 | | CLK/SCLK | P14 | |
 | | DAT/IO | P4 | |
 | | RST/CE | P13 | |
-| **LC76G GNSS** (campo) | VCC | 3V3 o 5V | Rango según la hoja de Waveshare [VERIFICAR] |
+| **LC76G GNSS** (Waveshare, conector de 8 pines) | VCC | 3V3 | La wiki de Waveshare dice "3.3V~5V" en el conector, pero el chip es de 2,55-3,6 V y no da el nivel lógico del TX: con 3V3 su TX sale a 3,3 V, seguro para el ESP32. ~36 mA [DATO, wiki de Waveshare] |
 | | GND | GND | |
 | | TX | P16 (RX2) | El TX del GNSS va al RX del ESP32 |
 | | RX | P17 (TX2) | |
-| **Batería** (pendiente) | divisor | P34 | Falta el divisor resistivo; `PIN_VBAT = -1` |
+| | PPS, RST, SDA, SCL | — | Sin conectar (así en todos los ejemplos de Waveshare). Guiarse por la serigrafía, no por el color del cable |
+| **Batería** (aplazado) | divisor | P34 | Se decidió no ponerlo por ahora (espacio y tiempo, 2026-12-17); `PIN_VBAT = -1`. Diseño para el futuro: BAT del MH-CD42 → 100 kΩ → P34 → 100 kΩ → GND, 100 nF de P34 a GND |
 
 La microSD y el NRF24 van en **buses SPI distintos**. El MISO de muchos módulos
 microSD no se libera cuando su CS está en alto, y dañaría la lectura del NRF24.

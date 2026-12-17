@@ -65,7 +65,7 @@ Documentos de diseño (Claude Docs):
 | Boya | Celda 18650 EVE 3500 mAh + MH-CD42 (carga y salida de 5 V) | Puede apagarse con consumo bajo: probar antes de sellar. Alternativa: UPS-LIPO-3 |
 | Estación | Servo **SG92R** (llegó en vez del SG90), buzzer pasivo, alimentación por el USB del PC | **Falta el buzzer** (fácil de conseguir) |
 | Extra | Interruptores; batería de 9 V 250 mAh | La de 9 V no se usa (el sistema es de 5 V y 3,3 V) |
-| Pendiente | Divisor resistivo para medir la batería | No está en la lista; `PIN_VBAT = -1` hasta tenerlo |
+| Aplazado | Divisor resistivo para medir la batería | Comprado, pero no se pone por ahora (espacio y tiempo, 2026-12-17); `PIN_VBAT = -1`. Diseño en `docs/conexiones.md` |
 
 Canal de oleaje (fase 1): 25 m × 1 m × 1 m, bajo techo, olas de hasta 30 cm, caudal de hasta 90 L/s. Sin GNSS. La estructura metálica distorsiona el norte magnético, así que la dirección se valida relativa al eje del canal. Fase 2: mar (San Andrés, sitio por definir).
 
@@ -169,7 +169,7 @@ Supuestos e incertidumbres:
 1. Paso 7: terminar la carga (4,1-4,2 V en reposo), soldar cables cortos celda–MH-CD42, boya sin USB: enlace, ráfaga de 60 s y prueba de apagado del MH-CD42 con el WiFi en 0 durante 3 min.
 2. Probar la descarga de `R00002.csv` por WiFi (`BOYA-01`) y la carga por OTA.
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
-4. Compras: divisor de batería (2 × 100 kΩ 1 % + 100 nF: BAT del MH-CD42 → GPIO34, 1:2) [PROPUESTA]. Conectores de palanca para repartir 5V y GND si hacen falta.
+4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
 5. Cambiar la clave `cambiar-esta-clave` del WiFi y OTA y sacarla de los archivos versionados.
 6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
