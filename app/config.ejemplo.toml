@@ -2,12 +2,12 @@
 # [PROVISIONAL] = falta un dato para fijarlo (ver CLAUDE.md, preguntas abiertas).
 
 [conexion]
-puerto = "/dev/ttyUSB0"   # Linux. En Windows: "COM3" (ver el Administrador de dispositivos)
+puerto = "auto"           # "auto" = primer /dev/ttyUSB* (sigue a la estación si cambia de nombre); o fijo: "/dev/ttyUSB0", "COM3"
 baudios = 115200
 simulado = false          # true = sin hardware, usa el simulador
 
 [muestreo]
-fs_hz = 20                # [PROVISIONAL] debe coincidir con la boya
+fs_hz = 20                # [PROVISIONAL] valor inicial; la app toma el que reporta la boya
 rafaga_s = 600            # [PROVISIONAL] campo 1200–1800 s; laboratorio por definir
 
 [procesamiento]
@@ -26,7 +26,8 @@ h2 = nan
 [thingspeak]
 activo = false
 clave_escritura = ""      # Write API Key del canal
-intervalo_min_s = 20      # verificar el mínimo del plan gratuito
+intervalo_min_s = 20      # [VERIFICAR] mínimo del plan gratuito (~15 s)
+canal = ""                # Channel ID (número), para el enlace de la vista pública
 
 [web]
 puerto = 8080

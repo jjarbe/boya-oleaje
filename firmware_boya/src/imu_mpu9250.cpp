@@ -1,3 +1,15 @@
+/*
+ ******************************************************************************
+ * @file    imu_mpu9250.cpp
+ * @author  Juan José Giraldo Arbeláez
+ * @brief   Implementación del driver del MPU-9250 / MPU-6500 (ver imu_mpu9250.h)
+ ******************************************************************************
+ *
+ * Nombres de registros según el mapa de registros de InvenSense (MPU-9250) y la
+ * hoja de datos de AKM (AK8963).
+ ******************************************************************************
+ */
+
 #include "imu_mpu9250.h"
 
 // Registros del MPU-9250 (hoja de registros de InvenSense)
@@ -21,6 +33,7 @@ static const uint8_t AK_HXL   = 0x03;  // HXL..HZH y luego ST2 (0x09)
 static const uint8_t AK_CNTL1 = 0x0A;
 static const uint8_t AK_ASAX  = 0x10;
 
+// Escribe un registro. true si el dispositivo respondió.
 bool ImuMpu9250::escribir(uint8_t dir, uint8_t reg, uint8_t valor) {
   bus_->beginTransmission(dir);
   bus_->write(reg);
@@ -28,6 +41,7 @@ bool ImuMpu9250::escribir(uint8_t dir, uint8_t reg, uint8_t valor) {
   return bus_->endTransmission() == 0;
 }
 
+// Lee n registros consecutivos a partir de reg.
 bool ImuMpu9250::leerBytes(uint8_t dir, uint8_t reg, uint8_t n, uint8_t *dst) {
   bus_->beginTransmission(dir);
   bus_->write(reg);
@@ -44,7 +58,14 @@ bool ImuMpu9250::iniciar(TwoWire &bus, uint8_t direccion, uint8_t rango_acc_g,
   ok_ = false;
   mag_ok_ = false;
 
-  if (!leerBytes(dir_, R_WHO_AM_I, 1, &who_am_i_)) return false;
+  // Hasta 3 intentos: con el GY-273 en el bus, la primera lectura tras el arranque
+  // fallaba (Error -1) aunque las siguientes salen bien (diagnóstico del 2026-12-15).
+  bool leido = false;
+  for (int i = 0; i < 3 && !leido; i++) {
+    leido = leerBytes(dir_, R_WHO_AM_I, 1, &who_am_i_);
+    if (!leido) delay(10);
+  }
+  if (!leido) return false;
 
   escribir(dir_, R_PWR_MGMT_1, 0x80);  // reinicio
   delay(100);
@@ -52,6 +73,7 @@ bool ImuMpu9250::iniciar(TwoWire &bus, uint8_t direccion, uint8_t rango_acc_g,
   escribir(dir_, R_PWR_MGMT_2, 0x00);  // todos los ejes activos
   delay(10);
 
+  // Rango pedido -> código de escala del registro (0 a 3).
   uint8_t fs_acc = 0;
   switch (rango_acc_g) { case 4: fs_acc = 1; break; case 8: fs_acc = 2; break; case 16: fs_acc = 3; break; default: fs_acc = 0; }
   uint8_t fs_gir = 0;
@@ -73,6 +95,8 @@ bool ImuMpu9250::iniciar(TwoWire &bus, uint8_t direccion, uint8_t rango_acc_g,
   return ok_ && mag_ok_;
 }
 
+// Arranca el AK8963 y lee su ajuste de sensibilidad (ASA), propio de cada chip:
+// H_corregido = H · ((ASA − 128)·0,5/128 + 1), según su hoja de datos.
 bool ImuMpu9250::iniciarMagnetometro() {
   uint8_t wia = 0;
   if (!leerBytes(AK_DIR, AK_WIA, 1, &wia) || wia != 0x48) return false;
@@ -92,6 +116,8 @@ bool ImuMpu9250::iniciarMagnetometro() {
   return true;
 }
 
+// Los datos del MPU vienen con el byte alto primero; los del AK8963, al revés.
+// Si el magnetómetro no tiene dato nuevo se repite el último.
 bool ImuMpu9250::leer(LecturaImu &l) {
   if (!ok_) return false;
   uint8_t b[14];

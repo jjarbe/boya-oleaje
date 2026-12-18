@@ -9,16 +9,24 @@ Estructura de la página:
   menú        secciones (En vivo, Ráfagas, Estación, Boya, Registro)
   tarjetas    último Hm0, Tp, θ y nivel, siempre visibles
   sección     contenido de la sección elegida
+
+La página se construye una vez por cada navegador que la abre; refrescar(), cada
+0,5 s, copia el estado de Sistema.est a los elementos ya creados.
+
+Autor: Juan José Giraldo Arbeláez
 """
 
 from __future__ import annotations
 
+import json
 import math
 import time
 from pathlib import Path
 
+import numpy as np
 from nicegui import ui
 
+from .procesamiento import punto_cardinal, texto_direccion
 from .protocolo import Bandera
 from .sistema import Sistema
 
@@ -48,6 +56,7 @@ body.body--dark .q-card { background: #1a2129; }
 
 
 def _bandera(est, b: Bandera) -> bool:
+    """True si hay estado de la boya y tiene esa bandera."""
     return bool(est and (est.banderas & b))
 
 
@@ -91,6 +100,7 @@ def _kpi(titulo: str, icono: str):
 
 
 def _seccion(titulo: str, icono: str, subtitulo: str = ""):
+    """Título de una tarjeta, con icono y subtítulo."""
     with ui.row().classes("items-center gap-2 q-mb-sm"):
         ui.icon(icono, size="sm", color="primary")
         ui.label(titulo).classes("text-h6")
@@ -107,6 +117,7 @@ def _fila_estado(nombre: str):
 
 
 def _poner_estado(icono, ok: bool | None) -> None:
+    """Verde si ok, rojo si no, gris si todavía no hay dato (None)."""
     if ok is None:
         icono.props("name=radio_button_unchecked color=grey")
     else:
@@ -114,6 +125,7 @@ def _poner_estado(icono, ok: bool | None) -> None:
 
 
 def _archivos_csv(carpeta: Path) -> dict[str, str]:
+    """Ráfagas guardadas en la carpeta, la más reciente primero."""
     if not carpeta.exists():
         return {}
     rutas = sorted((r for r in carpeta.glob("*.csv") if r.name != "resultados.csv"),
@@ -122,6 +134,7 @@ def _archivos_csv(carpeta: Path) -> dict[str, str]:
 
 
 def construir(sis: Sistema) -> None:
+    """Registra la página principal. ui.run() se llama en __main__.py."""
     cfg = sis.cfg
 
     @ui.page("/")
@@ -147,6 +160,7 @@ def construir(sis: Sistema) -> None:
             badge_nivel = ui.badge("Sin datos", color="grey").classes("text-subtitle2 q-px-sm q-py-xs")
 
             def cambiar_modo():
+                """Alterna automático -> claro -> oscuro."""
                 modo.value = MODOS[(MODOS.index(modo.value) + 1) % len(MODOS)]
                 btn_modo.props(f"icon={ICONO_MODO[modo.value]}")
                 tip_modo.text = f"Modo: {NOMBRE_MODO[modo.value]}"
@@ -166,7 +180,7 @@ def construir(sis: Sistema) -> None:
             with ui.column().classes("px-4 gap-1 text-caption opacity-70"):
                 ui.label("Conexión: " + ("simulador" if cfg.simulado else cfg.puerto))
                 ui.label(f"Banda: {cfg.f1}–{cfg.f2} Hz")
-                ui.label(f"Umbrales: H1 = {cfg.h1} m, H2 = {cfg.h2} m")
+                lbl_umbrales_menu = ui.label()
 
         # ------------------------------------------------ tarjetas de resumen
         with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-4"):
@@ -238,12 +252,21 @@ def construir(sis: Sistema) -> None:
                             {"name": "hora", "label": "Hora", "field": "hora", "sortable": True, "align": "left"},
                             {"name": "hm0", "label": "Hm0 (m)", "field": "hm0", "sortable": True},
                             {"name": "tp", "label": "Tp (s)", "field": "tp", "sortable": True},
-                            {"name": "dir", "label": "θ (°)", "field": "dir"},
+                            {"name": "dir", "label": "θ (desde)", "field": "dir"},
+                            {"name": "olas", "label": "Olas", "field": "olas"},
+                            {"name": "hmed", "label": "H media (m)", "field": "hmed", "sortable": True},
+                            {"name": "h13", "label": "H1/3 (m)", "field": "h13", "sortable": True},
+                            {"name": "tmed", "label": "T media (s)", "field": "tmed", "sortable": True},
                             {"name": "falt", "label": "Perdido", "field": "falt"},
                             {"name": "nivel", "label": "Nivel", "field": "nivel"},
                             {"name": "archivo", "label": "Archivo", "field": "archivo", "align": "left"},
                         ]).classes("w-full").props('flat no-data-label="Todavía no hay ráfagas procesadas" '
                                                    'rows-per-page-label="Filas por página"')
+
+                    ui.label("Hm0 y Tp salen del espectro; H y T, ola por ola (cruce por cero ascendente). "
+                             "Con olas regulares (canal) compare H con la altura del generador: para una "
+                             "senoide Hm0 ≈ 1,41·H. θ es la dirección náutica: de dónde viene la ola.") \
+                        .classes("text-caption opacity-70 q-mt-sm")
 
                     with ui.card().classes("tarjeta w-full q-mt-md p-0").props("flat bordered"), \
                             ui.expansion("Procesar un CSV guardado", icon="upload_file",
@@ -259,6 +282,7 @@ def construir(sis: Sistema) -> None:
                         ui.label(f"La lista muestra los CSV de {cfg.carpeta_datos}.").classes("text-caption opacity-70 q-px-sm")
 
                     def _refrescar_csv():
+                        """Actualiza la lista de archivos que se pueden procesar."""
                         sel_csv.set_options(_archivos_csv(cfg.carpeta_datos))
 
                     _refrescar_csv()
@@ -279,9 +303,140 @@ def construir(sis: Sistema) -> None:
                             for n in range(4):
                                 ui.button(NOMBRE_NIVEL[n], icon=ICONO_NIVEL[n], color=COLOR_NIVEL[n],
                                           on_click=lambda n=n: sis.probar_nivel(n, sl_prueba.value))
-                        ui.label(f"Umbrales sobre Hm0: H1 = {cfg.h1} m, H2 = {cfg.h2} m. Se cambian en "
-                                 "config.toml; nan = sin definir, y el nivel queda en «Sin datos».") \
-                            .classes("text-caption opacity-70 q-mt-sm")
+                        ui.label("Fuera de la prueba, el nivel lo decide Hm0 de la última ráfaga con los "
+                                 "umbrales de abajo.").classes("text-caption opacity-70 q-mt-sm")
+
+                    with ui.card().classes("tarjeta w-full q-mt-md").props("flat bordered"):
+                        _seccion("Umbrales de alerta", "tune",
+                                 "sobre Hm0; se guardan en config.toml y el nivel se recalcula al aplicar")
+                        with ui.row().classes("w-full items-start gap-4"):
+                            num_h1 = ui.number("H1: verde → amarillo", min=0, max=5, step=0.01, precision=3,
+                                               suffix="m").classes("w-48")
+                            num_h2 = ui.number("H2: amarillo → rojo", min=0, max=5, step=0.01, precision=3,
+                                               suffix="m").classes("w-48")
+                            with ui.column().classes("gap-1"):
+                                ui.button("Aplicar y guardar", icon="save",
+                                          on_click=lambda: _aplicar_umbrales(num_h1.value, num_h2.value))
+                                ui.button("Sin umbrales", icon="block",
+                                          on_click=lambda: _aplicar_umbrales(math.nan, math.nan)).props("flat dense")
+                        lbl_umbrales = ui.label().classes("text-body2 q-mt-sm")
+                        lbl_equiv = ui.label().classes("text-caption opacity-70")
+                        ui.label("Verde si Hm0 < H1, amarillo si H1 ≤ Hm0 < H2, rojo si Hm0 ≥ H2. Con olas "
+                                 "regulares Hm0 ≈ 1,41·H: ponga H1 entre el Hm0 de las olas pequeñas y el de las "
+                                 "medianas, y H2 entre las medianas y las grandes.").classes("text-caption opacity-70")
+
+                    def _aplicar_umbrales(h1, h2):
+                        """Valida, guarda y avisa; un campo vacío cuenta como sin umbral."""
+                        try:
+                            n = sis.fijar_umbrales(math.nan if h1 is None else h1, math.nan if h2 is None else h2)
+                            ui.notify(f"Umbrales aplicados: nivel {NOMBRE_NIVEL[n]}", type="positive")
+                        except (ValueError, TypeError) as err:
+                            ui.notify(f"No se aplicó: {err}", type="negative")
+                        _mostrar_umbrales()
+
+                    def _mostrar_umbrales():
+                        """Escribe en la página los umbrales vigentes."""
+                        sin = math.isnan(cfg.h1) or math.isnan(cfg.h2)
+                        num_h1.value = None if sin else cfg.h1
+                        num_h2.value = None if sin else cfg.h2
+                        texto = "sin umbrales" if sin else f"H1 = {cfg.h1:g} m, H2 = {cfg.h2:g} m"
+                        lbl_umbrales.text = f"Aplicados: {texto}"
+                        lbl_umbrales_menu.text = f"Umbrales: {texto}"
+
+                    def _equivalencia():
+                        """Altura de olas regulares equivalente a cada umbral (H = Hm0/√2)."""
+                        partes = [f"{nombre} = {v:g} m de Hm0 ≈ olas regulares de H = {v / 1.414:.3f} m"
+                                  for nombre, v in (("H1", num_h1.value), ("H2", num_h2.value))
+                                  if v is not None and not math.isnan(v)]
+                        lbl_equiv.text = " · ".join(partes)
+
+                    with ui.card().classes("tarjeta w-full q-mt-md").props("flat bordered"):
+                        _seccion("Monitoreo remoto (ThingSpeak)", "cloud_upload",
+                                 "publica Hm0, Tp, θ y el nivel de cada ráfaga; sin internet los guarda en cola")
+                        lbl_ts = ui.label().classes("text-body2").style("white-space: pre-line")
+                        enl_ts = ui.link("", "", new_tab=True).classes("text-body2")
+                        with ui.row().classes("w-full items-start gap-3 q-mt-sm"):
+                            inp_ts_clave = ui.input("Write API Key", password=True, password_toggle_button=True,
+                                                    value=cfg.ts_clave).classes("w-64").props("outlined dense")
+                            inp_ts_canal = ui.input("Channel ID", value=cfg.ts_canal).classes("w-36") \
+                                .props("outlined dense")
+                            sw_ts = ui.switch("Publicar", value=cfg.ts_activo)
+                        with ui.row().classes("gap-2 q-mt-sm"):
+                            ui.button("Guardar", icon="save", on_click=lambda: _enviar(
+                                sis.configurar_thingspeak, inp_ts_clave.value, sw_ts.value, inp_ts_canal.value))
+                            ui.button("Enviar prueba", icon="send",
+                                      on_click=lambda: _enviar(sis.nube.probar)).props("outline")
+                            ui.button("Reintentar ahora", icon="refresh",
+                                      on_click=sis.nube.reintentar).props("flat")
+                        ui.label("Campos del canal: 1 Hm0 (m), 2 Tp (s), 3 dirección (°), 4 nivel, 5 batería (V), "
+                                 "6 paquetes perdidos, 7 banderas, 8 prueba. ThingSpeak gratuito acepta una "
+                                 f"entrada cada ~15 s; la app espera {cfg.ts_intervalo_s} s entre envíos.") \
+                            .classes("text-caption opacity-70")
+
+                    num_h1.on_value_change(lambda _: _equivalencia())
+                    num_h2.on_value_change(lambda _: _equivalencia())
+                    _mostrar_umbrales()
+                    _equivalencia()
+
+                    def _enviar(funcion, *args):
+                        """Llama a un método de Sistema y muestra el error si un valor no sirve."""
+                        try:
+                            funcion(*args)
+                        except (ValueError, TypeError) as err:
+                            ui.notify(f"No se envió: {err}", type="negative")
+
+                    with ui.grid().classes("w-full grid-cols-1 lg:grid-cols-2 gap-4 q-mt-md"):
+                        # ---- servo
+                        with ui.card().classes("tarjeta w-full").props("flat bordered"):
+                            _seccion("Calibrar banderín (servo)", "flag",
+                                     "mover, elegir la posición de cada nivel y guardarla en la estación")
+                            lbl_servo = ui.label().classes("text-weight-medium")
+                            sl_servo = ui.slider(min=0, max=180, step=1, value=90,
+                                                 on_change=lambda ev: sis.mover_servo(int(ev.value)))
+                            ui.label("El servo sigue al deslizador durante 30 s; después vuelve a la "
+                                     "posición del nivel actual.").classes("text-caption opacity-70")
+                            num_ang = []
+                            with ui.grid().classes("grid-cols-2 sm:grid-cols-4 gap-3 q-mt-sm"):
+                                for n in range(4):
+                                    with ui.column().classes("gap-1"):
+                                        num = ui.number(NOMBRE_NIVEL[n], min=0, max=180, step=1, precision=0,
+                                                        suffix="°").classes("w-full")
+                                        ui.button("Usar posición", icon="south",
+                                                  on_click=lambda num=num: num.set_value(int(sl_servo.value))) \
+                                            .props("flat dense size=sm")
+                                        num_ang.append(num)
+                            with ui.row().classes("gap-2 q-mt-sm"):
+                                ui.button("Guardar en la estación", icon="save",
+                                          on_click=lambda: _enviar(sis.fijar_angulos, [x.value for x in num_ang]))
+                                ui.button("Terminar prueba", icon="undo",
+                                          on_click=lambda: sis.mover_servo(-1)).props("outline")
+                            lbl_servo_guardado = ui.label().classes("text-caption opacity-70 q-mt-sm")
+
+                        # ---- buzzer
+                        with ui.card().classes("tarjeta w-full").props("flat bordered"):
+                            _seccion("Buzzer", "volume_up", "tono por nivel y ritmo; se guardan en la estación")
+                            num_tono = []
+                            for n in (1, 2, 3):
+                                with ui.row().classes("w-full items-center no-wrap gap-3"):
+                                    num = ui.number(f"Tono {NOMBRE_NIVEL[n]}", min=0, max=10000, step=50,
+                                                    precision=0, suffix="Hz").classes("col")
+                                    ui.button("Probar", icon="play_arrow",
+                                              on_click=lambda num=num: _enviar(
+                                                  sis.probar_tono, num.value, num_pitido.value or 200)) \
+                                        .props("outline")
+                                    num_tono.append(num)
+                            with ui.row().classes("w-full gap-3 no-wrap"):
+                                num_cada = ui.number("Repetir cada", min=0.3, max=600, step=0.5, precision=1,
+                                                     suffix="s").classes("col")
+                                num_pitido = ui.number("Duración del pitido", min=20, max=5000, step=50,
+                                                       precision=0, suffix="ms").classes("col")
+                            ui.button("Guardar en la estación", icon="save", on_click=lambda: _enviar(
+                                sis.fijar_buzzer, [x.value for x in num_tono],
+                                round((num_cada.value or 0) * 1000), num_pitido.value)).classes("q-mt-sm")
+                            ui.label("0 Hz = ese nivel no suena; «Sin datos» nunca suena. Un buzzer pasivo "
+                                     "suena más fuerte cerca de su frecuencia de resonancia: use «Probar» "
+                                     "para buscarla.").classes("text-caption opacity-70")
+                            lbl_buzzer_guardado = ui.label().classes("text-caption opacity-70")
 
                 # ------------------------------------------------ Boya
                 with ui.tab_panel(t_boya).classes("p-0"):
@@ -291,6 +446,7 @@ def construir(sis: Sistema) -> None:
                             lbl_boya_vacio = ui.label("Sin estado de la boya todavía").classes("text-body2")
                             with ui.grid().classes("grid-cols-2 sm:grid-cols-3 gap-3 q-mt-sm"):
                                 st_imu = _fila_estado("IMU")
+                                st_mag = _fila_estado("Magnetómetro")
                                 st_sd = _fila_estado("microSD")
                                 st_reloj = _fila_estado("Reloj")
                                 st_wifi = _fila_estado("WiFi")
@@ -322,6 +478,39 @@ def construir(sis: Sistema) -> None:
                                      "http://192.168.4.1 para descargar los CSV o actualizar el firmware. "
                                      "0 min lo apaga.").classes("text-caption opacity-70")
 
+                        with ui.card().classes("tarjeta w-full").props("flat bordered"):
+                            _seccion("Sesgo del giróscopo", "gps_fixed",
+                                     "medir al empezar cada sesión: cambia con la temperatura")
+                            lbl_sesgo = ui.label().classes("text-body2 dato").style("white-space: pre-line")
+                            ui.label("1. Deje la boya QUIETA y haga una ráfaga de 60–120 s. "
+                                     "2. Cuando termine de procesarse, pulse el botón. Se guarda en "
+                                     "calibracion.json y se aplica desde la ráfaga siguiente.") \
+                                .classes("text-caption opacity-70")
+
+                            def _calibrar_sesgo():
+                                """Guarda el sesgo del giróscopo con la última ráfaga en reposo."""
+                                try:
+                                    sis.calibrar_sesgo_giro()
+                                    ui.notify("Sesgo del giróscopo guardado", type="positive")
+                                except ValueError as err:
+                                    ui.notify(f"No se guardó: {err}", type="negative", multi_line=True)
+                                _mostrar_sesgo()
+
+                            ui.button("Usar la última ráfaga como reposo", icon="save",
+                                      on_click=_calibrar_sesgo).classes("q-mt-sm")
+
+                            def _mostrar_sesgo():
+                                """Sesgo vigente y de qué ráfaga salió."""
+                                c = cfg.calibracion()
+                                dps = np.degrees(c.sesgo_gir)
+                                origen = ""
+                                if cfg.ruta_calibracion.exists():
+                                    origen = json.loads(cfg.ruta_calibracion.read_text(encoding="utf-8")).get("sesgo_gir_origen", "")
+                                lbl_sesgo.text = (f"Actual: x {dps[0]:.3f}, y {dps[1]:.3f}, z {dps[2]:.3f} °/s\n"
+                                                  + (origen or "sin medir (se usa 0)"))
+
+                            _mostrar_sesgo()
+
                 # ------------------------------------------------ Registro
                 with ui.tab_panel(t_registro).classes("p-0"):
                     with ui.card().classes("tarjeta w-full").props("flat bordered"):
@@ -331,7 +520,9 @@ def construir(sis: Sistema) -> None:
                         registro = ui.log(max_lines=500).classes("w-full h-[32rem] dato")
 
         # ------------------------------------------------ actualización periódica
-        vistos = {"msg": 0, "res": None}
+        # Último mensaje, resultado y ajustes ya mostrados, para no redibujar sin cambios
+        vistos = {"msg": 0, "res": None, "aj": None}
+        lbl_servo.bind_text_from(sl_servo, "value", lambda v: f"Posición de prueba: {int(v)}°")
         lbl_dur.bind_text_from(sl_dur, "value", lambda v: f"Duración: {int(v)} s ({v / 60:.1f} min)")
         lbl_ventana.bind_text_from(sl_ventana, "value", lambda v: f"Ventana: {int(v)} s")
         lbl_prueba.bind_text_from(sl_prueba, "value", lambda v: f"Duración de la prueba: {int(v)} s")
@@ -340,6 +531,7 @@ def construir(sis: Sistema) -> None:
                                 lambda v: "WiFi de mantenimiento: apagar" if not v else f"WiFi de mantenimiento: {int(v)} min")
 
         def refrescar():
+            """Copia el estado del sistema a la página."""
             e = sis.est
 
             # encabezado
@@ -386,10 +578,27 @@ def construir(sis: Sistema) -> None:
                 enl_pct.text = f"{100 * en.perdidos / total:.1f} %" if total else "—"
                 enl_ult.text = f"{en.ms_desde_ultimo / 1000:.1f} s"
 
+            aj = e.ajustes_estacion
+            if aj is None:
+                lbl_servo_guardado.text = lbl_buzzer_guardado.text = "Esperando los ajustes de la estación…"
+            elif aj is not vistos["aj"]:
+                vistos["aj"] = aj  # ajustes nuevos: se cargan en los campos
+                for num, a in zip(num_ang, aj.angulos):
+                    num.value = a
+                for num, t in zip(num_tono, aj.tonos):
+                    num.value = t
+                num_cada.value = aj.cada_ms / 1000
+                num_pitido.value = aj.pitido_ms
+                lbl_servo_guardado.text = "Guardado en la estación: " + " · ".join(
+                    f"{NOMBRE_NIVEL[n]} {a}°" for n, a in enumerate(aj.angulos))
+                lbl_buzzer_guardado.text = ("Guardado en la estación: " + " · ".join(
+                    f"{NOMBRE_NIVEL[n]} {t} Hz" for n, t in zip((1, 2, 3), aj.tonos))
+                    + f" · {aj.pitido_ms} ms cada {aj.cada_ms / 1000:g} s")
+
             # boya
             st = e.ultimo_estado
             lbl_boya_vacio.visible = st is None
-            for icono, b in ((st_imu, Bandera.IMU_OK), (st_sd, Bandera.SD_OK), (st_reloj, Bandera.RELOJ_OK),
+            for icono, b in ((st_imu, Bandera.IMU_OK), (st_mag, Bandera.MAG_OK), (st_sd, Bandera.SD_OK), (st_reloj, Bandera.RELOJ_OK),
                              (st_wifi, Bandera.WIFI_ACTIVO), (st_gnss, Bandera.GNSS_FIX), (st_raf, Bandera.RAFAGA)):
                 _poner_estado(icono, None if st is None else _bandera(st, b))
             if st is not None:
@@ -401,6 +610,17 @@ def construir(sis: Sistema) -> None:
                                  f"Último comando: {st.ultimo_cmd}"
                                  + (" (RECHAZADO)" if st.banderas & Bandera.CMD_RECHAZO else ""))
 
+            # ThingSpeak
+            nb = sis.nube
+            estado_ts = ("desactivado" if not nb.activo else
+                         "sin probar" if nb.conectado is None else "con internet" if nb.conectado else "SIN INTERNET")
+            lbl_ts.text = (f"Estado: {estado_ts} · en cola: {len(nb.pendientes)}\n"
+                           f"Último envío: {nb.ultimo_resultado}")
+            if enl_ts.props.get("href") != nb.enlace_canal:
+                enl_ts.text = f"Ver el canal: {nb.enlace_canal}" if nb.enlace_canal else ""
+                enl_ts.props["href"] = nb.enlace_canal
+                enl_ts.update()
+
             # resultados
             kpi_niv.text = NOMBRE_NIVEL[nivel]
             kpi_niv_d.text = "prueba manual" if e.nivel_prueba is not None else (
@@ -411,12 +631,13 @@ def construir(sis: Sistema) -> None:
                 sin_dir = math.isnan(o.direccion)
                 kpi_hm0.text = f"{o.hm0:.3f} m"
                 kpi_tp.text = f"{o.tp:.2f} s"
-                kpi_dir.text = "—" if sin_dir else f"{o.direccion:.0f}°"
+                kpi_dir.text = texto_direccion(o.direccion)
                 detalle = f"ráfaga {r.rafaga} · {r.hora[11:]}" + ("" if r.confiable else " · NO confiable")
                 kpi_hm0_d.text = kpi_tp_d.text = detalle
-                kpi_dir_d.text = "sin magnetómetro" if sin_dir else detalle
+                kpi_dir_d.text = "sin magnetómetro" if sin_dir else f"viene del {punto_cardinal(o.direccion)[1]}"
                 lbl_ultimo.text = (f"Ráfaga {r.rafaga}: Hm0 = {o.hm0:.3f} m · Tp = {o.tp:.2f} s · "
-                                   f"θ = {'—' if sin_dir else f'{o.direccion:.0f}°'}"
+                                   f"θ = {texto_direccion(o.direccion)} · H media = {o.h_media:.3f} m · "
+                                   f"T media = {o.t_media:.2f} s ({o.n_olas} olas)"
                                    + ("" if r.confiable else f" · NO confiable ({r.faltantes:.0%} perdido)"))
                 serie = espectro.options["series"][0]
                 serie["data"] = [[round(float(f), 4), float(s)] for f, s in zip(o.f, o.s_eta)
@@ -426,7 +647,9 @@ def construir(sis: Sistema) -> None:
                 espectro.update()
                 tabla.rows = [{"clave": i, "rafaga": x.rafaga, "hora": x.hora, "hm0": f"{x.oleaje.hm0:.3f}",
                                "tp": f"{x.oleaje.tp:.2f}",
-                               "dir": "—" if math.isnan(x.oleaje.direccion) else f"{x.oleaje.direccion:.0f}",
+                               "dir": texto_direccion(x.oleaje.direccion),
+                               "olas": x.oleaje.n_olas, "hmed": f"{x.oleaje.h_media:.3f}",
+                               "h13": f"{x.oleaje.h_tercio:.3f}", "tmed": f"{x.oleaje.t_media:.2f}",
                                "falt": f"{x.faltantes:.0%}", "nivel": NOMBRE_NIVEL[x.nivel],
                                "archivo": Path(x.archivo).name} for i, x in enumerate(e.resultados)]
                 tabla.update()

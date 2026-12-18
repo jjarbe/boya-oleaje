@@ -2,7 +2,9 @@
 
 Se comporta como un puerto serie: readline() y write(). Genera el mismo
 protocolo de líneas que el firmware real, con una ola sintética conocida, así
-que el resultado esperado se puede comprobar.
+que el resultado esperado se puede comprobar: Hm0 = 0,20 m, Tp = 2 s, θ = 120°.
+
+Autor: Juan José Giraldo Arbeláez
 """
 
 from __future__ import annotations
@@ -18,6 +20,15 @@ from .protocolo import Bandera, Codigo
 
 
 class Simulador:
+    """Remplazo de serial.Serial con una ola monocromática.
+
+    fs_hz            frecuencia de muestreo
+    altura_m         Hm0 esperado
+    periodo_s        periodo de la ola
+    desde_deg        dirección náutica (desde donde viene)
+    rumbo_boya_deg   giro de la boya respecto al norte (no debe cambiar θ)
+    perdida          fracción de muestras que se descartan, como en la radio
+    velocidad        > 1 acelera el tiempo, para las pruebas"""
     def __init__(self, fs_hz: int = 20, altura_m: float = 0.2, periodo_s: float = 2.0,
                  desde_deg: float = 120.0, rumbo_boya_deg: float = 30.0, perdida: float = 0.0,
                  velocidad: float = 1.0):
@@ -43,16 +54,22 @@ class Simulador:
         self._ultimo_enlace = 0.0
         self._recibidos = 0
         self._perdidos = 0
+        # Ajustes de la estación (mismos valores de fábrica que su config.h)
+        self._angulos = [0, 45, 90, 135]
+        self._tonos = [1000, 1500, 2500]
+        self._cada_ms, self._pitido_ms = 5000, 200
         self._inicio = time.monotonic()
         self._salida.append("I,simulador de estacion y boya\n")
 
     # ------------------------------------------------ interfaz tipo serial.Serial
     def write(self, datos: bytes) -> int:
+        """Recibe lo que la app le envía a la estación."""
         for linea in datos.decode().splitlines():
             self._procesar(linea.strip())
         return len(datos)
 
     def readline(self) -> bytes:
+        """Una línea, o b"" si no hay nada en 0,2 s (como el puerto serie)."""
         fin = time.monotonic() + 0.2
         while time.monotonic() < fin:
             self._generar()
@@ -67,11 +84,27 @@ class Simulador:
 
     # ------------------------------------------------ lógica
     def _ahora(self) -> float:
+        """Tiempo simulado en s."""
         return (time.monotonic() - self._inicio) * self.velocidad
 
+    def _emitir_ajustes(self):
+        v = [*self._angulos, *self._tonos, self._cada_ms, self._pitido_ms]
+        self._emitir("K," + ",".join(map(str, v)) + "\n")
+
     def _procesar(self, linea: str):
+        """Responde como el firmware a cada línea del PC."""
+        # Ajustes de la estación: se aceptan sin validar (la app valida antes de enviar)
+        if linea == "K":
+            return self._emitir_ajustes()
+        if linea.startswith(("A,", "B,")):
+            v = [int(x) for x in linea[2:].split(",")]
+            if linea[0] == "A":
+                self._angulos = v
+            else:
+                self._tonos, self._cada_ms, self._pitido_ms = v[0:3], v[3], v[4]
+            return self._emitir_ajustes()
         if not linea.startswith("C,"):
-            return  # N,<nivel> no requiere respuesta
+            return  # N, P y T no requieren respuesta
         try:
             _, id_cmd, codigo, valor = linea.split(",")
             id_cmd, codigo, valor = int(id_cmd), int(codigo), int(valor)
@@ -95,7 +128,7 @@ class Simulador:
             self._salida.append(linea)
 
     def _emitir_estado(self):
-        b = Bandera.IMU_OK | Bandera.SD_OK | Bandera.RELOJ_OK
+        b = Bandera.IMU_OK | Bandera.MAG_OK | Bandera.SD_OK | Bandera.RELOJ_OK
         if self._en_rafaga:
             b |= Bandera.RAFAGA
         self._seq += 1
@@ -103,6 +136,7 @@ class Simulador:
         self._emitir(f"E,{self._seq},{int(time.time())},3900,{int(b)},{self.fs},{self._rafaga},{self._ultimo_cmd}\n")
 
     def _muestra(self, t: float) -> str:
+        """Línea M en el instante t: ola -> marco de la boya -> cuentas crudas."""
         w = 2 * np.pi / self.periodo
         hacia = np.deg2rad((self.desde + 180) % 360)
         zeta, xi = self.amp * np.cos(w * t), self.amp * np.sin(w * t)
@@ -121,6 +155,7 @@ class Simulador:
                 f"{mc[0]},{mc[1]},{mc[2]}\n")
 
     def _generar(self):
+        """Emite todo lo que el hardware habría enviado hasta este momento."""
         ahora = self._ahora()
         if self._en_rafaga:
             if ahora >= self._fin_rafaga:
