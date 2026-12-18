@@ -23,7 +23,7 @@ La boya se movió a mano entre dos marcas separadas 20 cm, con metrónomo, duran
 | Ciclo | H media | Error en H | T media | Error en T | Olas |
 |---|---|---|---|---|---|
 | 3 s | 20,3 cm | +1,7 % | 2,96 s | −1,3 % | 47 |
-| 2 s | 22,5 cm | +12,2 % | 2,19 s | +9,5 % | 65 |
+| 2 s | 22,4 cm | +12,2 % | 2,19 s | +9,5 % | 65 |
 
 El movimiento manual no es una referencia exacta: con el ciclo de 2 s se sobrepasaron las
 marcas y el ritmo fue más lento que el metrónomo.

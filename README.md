@@ -101,7 +101,7 @@ Ensayos del 17 de diciembre de 2026, a 25 Hz y con banda de 0,2 a 2,0 Hz:
 |:---|:---|:---|
 | Boya quieta, 600 s | 0 | 2,5 mm de altura aparente (ruido) |
 | Movimiento vertical a mano, ciclo de 3 s | 20 cm · 3 s | 20,3 cm · 2,96 s |
-| Movimiento vertical a mano, ciclo de 2 s | 20 cm · 2 s | 22,5 cm · 2,19 s |
+| Movimiento vertical a mano, ciclo de 2 s | 20 cm · 2 s | 22,4 cm · 2,19 s |
 | Canal de oleaje, ráfaga 34 | — | 17,4 cm · 2,65 s |
 | Canal de oleaje, ráfaga 35 | 22 cm | 22,8 cm · 1,84 s |
 | Radio, 10 ráfagas en laboratorio y canal | 18 000 muestras | 0 perdidas |
