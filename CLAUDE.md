@@ -81,7 +81,7 @@ comun/protocolo/protocolo.h   paquetes NRF24 (boya ⇄ estación); fuente única
 firmware_boya/                PlatformIO; include/config.h, src/main.cpp, src/imu_mpu9250.*
 firmware_estacion/            PlatformIO; include/config.h, src/main.cpp
 app/                          Python: boya_app/ (sistema, procesamiento, ui, simulador…), tests/
-docs/                         protocolo.md, arquitectura.md, conexiones.md (pines y orden de montaje)
+docs/                         instalacion.md, arquitectura.md, conexiones.md, protocolo.md, procesamiento.md, ensayos.md, img/
 ```
 
 ## Versiones fijadas (no cambiarlas sin probar)
@@ -157,7 +157,7 @@ Supuestos e incertidumbres:
 - Con olas de hasta 30 cm, el ruido del MPU-9250 puede pesar en Hm0.
 - El signo y el norte se validan en el canal con su eje conocido.
 
-## Estado actual (v0.1.0)
+## Estado actual (v0.4.0; el firmware se sigue reportando como 0.1.0)
 
 - **Probado aquí:** procesamiento con oleaje sintético (8 direcciones, cadena completa desde cuentas crudas con la boya girada, declinación); protocolo; app de punta a punta con el simulador, incluida la interfaz (simulación de usuario de NiceGUI). 17 pruebas pasan.
 - **Compilado (2026-12-11, Linux):** los dos firmwares con `pio run`, sin errores ni advertencias de `-Wall` y sin cambiar el código. Boya: RAM 15,4 %, flash 69,8 % de la partición de 1,25 MB (deja espacio para OTA). Estación: RAM 6,6 %, flash 21,9 %.
@@ -183,7 +183,10 @@ Supuestos e incertidumbres:
   - Radio a ~10 m con la boya cerrada, `RF24_PA_LOW`: 3000/3000. Falta 25 m (hacerlo al llegar al canal).
   - Flota (prueba de burbujas sin fugas). Autonomía sin medir.
   - Servo por umbrales con la app (H1 = 0,05, H2 = 0,20 m solo de prueba, ráfagas de 60 s): verde 0,000 m, amarillo 0,099 m, rojo 0,213 m; la estación aplicó 1, 2 y 3. Ráfagas de 60 s dan Hm0 inestable (resolución 0,1 Hz): en el canal usar 180–300 s.
-- **Sin probar con hardware:** dirección con el magnetómetro.
+- **ThingSpeak (2026-12-17):** publica bien; el canal 3623535 tiene las ráfagas 33, 34, 35 y 36 (la clave ya es válida).
+- **Canal de oleaje (2026-12-17):** ráfagas 30 a 35. Solo acelerómetro y giróscopo, con sesgo del giro de R30: R34 H media 17,4 cm, T 2,65 s; R35 22,8 cm, T 1,84 s (referencia 22 cm). R30 agua quieta; R31–R33 ajustes a mano. Detalle en `docs/ensayos.md`.
+- **Dirección sin validar:** en el canal la app dio 331° en R34 y 52° en R35, que deberían coincidir en un canal recto. La app aplica los ejes del AK8963 al QMC5883P; al probar otras orientaciones del módulo θ cambia mucho, así que hay que conocer el montaje real del GY-273.
+- **Documentación (2026-12-18):** README, `docs/instalacion.md`, `docs/procesamiento.md`, `docs/ensayos.md` y comentarios en todo el código. La instalación se probó desde un clon limpio en Linux; en Windows no se ha probado.
 
 ### Pendientes inmediatos (al retomar)
 1. Paso 7: hecho en banco. Queda medir la autonomía (horas con la celda llena) y repetir la prueba de apagado con la boya cerrada.
@@ -191,11 +194,10 @@ Supuestos e incertidumbres:
 3. Paso 6: DS1302 aplazado (no se consiguió; el código queda). Sin él, la hora de la boya depende de «Sincronizar con el PC».
 4. GNSS LC76G: conectar (VCC 3V3, TX→P16, RX→P17) y agregar al firmware una lectura mínima de NMEA (frases recibidas, fix, satélites, bandera GNSS_FIX). Baudios: 115200 según la wiki, pero sus ejemplos usan 9600 [VERIFICAR].
 5. App (rama `ajustes-procesamiento`): H y T por cruce por cero, Welch más largo, sesgo del giro y rumbos: hecho, falta probarlo con la boya.
-   ThingSpeak desde la app (Estación → Monitoreo remoto): clave, Channel ID y activar se guardan en `config.toml`; cada resultado entra a una cola en disco (`datos/thingspeak_pendientes.json`) con su hora (`created_at`) y se sube cuando hay internet. Canal creado y público (ID 3623535, campos 1–8 con nombre); la primera clave pegada tenía un espacio y un carácter de más (HTTP 400): falta volver a copiarla y probar con la boya cargada.
+   ThingSpeak desde la app (Estación → Monitoreo remoto): clave, Channel ID y activar se guardan en `config.toml`; cada resultado entra a una cola en disco (`datos/thingspeak_pendientes.json`) con su hora (`created_at`) y se sube cuando hay internet. Canal público (ID 3623535, campos 1–8 con nombre), funcionando.
    Dial imprimible del banderín (`docs/dial_servo/`, sin valores de umbral): ángulos 180/135/90/45° y tonos; se regenera con `generar_dial.py`.
    Umbrales H1 y H2 editables en la app (Estación → Umbrales de alerta): se guardan en `config.toml` y recalculan el nivel con la última ráfaga.
 8. App: escala y ejes del QMC5883P (preguntar el montaje), y corregir el mensaje `SIN magnetometro` del firmware cuando hay GY-273. Merge de `magnetometro` a `banco-boya`.
-6. Cerrar v0.2.0: merge de `banco-boya` a `main`, etiqueta y CHANGELOG.
 7. Diseño del casco (no está en el repositorio): hermético, flotación, IMU cerca del centro, antena del NRF24 fuera del agua, magnetómetro lejos de la batería y del metal, acceso para cargar (VIN) y para el interruptor.
 
 ## Próximos pasos (una etiqueta de git por hito)

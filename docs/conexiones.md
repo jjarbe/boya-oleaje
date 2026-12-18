@@ -89,7 +89,7 @@ La HW-395 entra en la placa y su serigrafía coincide con la de las borneras.
 | | CSN | P32 | |
 | | CE | P33 | |
 | | IRQ | — | Sin conectar |
-| **DS1302** (pendiente) | VCC | 3V3 | |
+| **DS1302** (opcional, sin instalar) | VCC | 3V3 | |
 | | GND | GND | |
 | | CLK/SCLK | P14 | |
 | | DAT/IO | P4 | |
@@ -177,11 +177,13 @@ Cada paso se prueba con el monitor serie (`pio device monitor`) antes de seguir.
 | 3 | NRF24 en la boya | `I,radio OK` (el chip responde por SPI) |
 | 4 | Estación: ESP32 y NRF24 | `I,radio OK`; con la boya encendida, líneas `L,…` con `recibidos` en aumento |
 | 5 | Servo y buzzer | Botones de prueba de la pestaña Estación de la app |
-| 6 | DS1302 (próxima semana) | Al arrancar ya no sale `DS1302 no detectado`; `I,reloj: hora valida` después de *Sincronizar con el PC* |
+| 6 | DS1302 (opcional) | Al arrancar ya no sale `DS1302 no detectado`; `I,reloj: hora valida` después de *Sincronizar con el PC* |
 | 7 | Batería: MH-CD42, 18650 e interruptor | La boya funciona sin USB y la salida no se apaga en reposo |
-| 8 | LC76G (fase de campo) | Requiere cielo abierto |
+| 8 | LC76G (fase de campo) | Pines reservados; el firmware todavía no lo lee. Requiere cielo abierto |
 
 ## Montaje en el casco [PROPUESTA]
+
+<img src="img/flotador_3d.png" alt="Modelo 3D del flotador anular, 190 mm × 55 mm" width="35%"/> <img src="img/boya_interior.jpg" alt="Electrónica dentro del casco" width="40%"/>
 
 - **Abajo:** celda 18650 y MH-CD42 (lo más pesado baja el centro de gravedad). Cables celda–módulo cortos y soldados.
 - **Centro:** GY-91 rígido (atornillado o pegado, sin espuma), Z vertical, cerca del eje de la boya. GY-273 fijo al GY-91 con las flechas X/Y paralelas a las del GY-91, lo más lejos posible de la celda, del MH-CD42, del interruptor y de tornillos metálicos (usar nylon). Marcar por fuera la dirección del eje X y fotografiar el montaje antes de cerrar (para los ejes del magnetómetro en la app).
