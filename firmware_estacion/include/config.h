@@ -1,5 +1,14 @@
-// Configuración de la estación en tierra.
-// Etiquetas: [DATO], [PROPUESTA], [PROVISIONAL], [VERIFICAR] (ver config.h de la boya).
+/*
+ ******************************************************************************
+ * @file    config.h (estación)
+ * @author  Juan José Giraldo Arbeláez
+ * @brief   Pines, radio, servo, buzzer y tiempos de falla segura de la estación
+ ******************************************************************************
+ *
+ * Etiquetas [DATO], [PROPUESTA], [PROVISIONAL] y [VERIFICAR]: ver el config.h de la
+ * boya. El canal y la dirección de la radio deben ser iguales en los dos.
+ ******************************************************************************
+ */
 
 #pragma once
 
@@ -29,8 +38,8 @@
 #define NRF_DIRECCION      "BOYA1"
 #define NRF_POTENCIA       RF24_PA_LOW   // [PROPUESTA]
 
-// ---------------------------------------------------------------- Servo SG90
-// Servo recibido: SG92R (no SG90). Pulso típico 500–2400 us para 0–180°. [VERIFICAR con el servo real]
+// ---------------------------------------------------------------- Servo SG92R
+// Pulso típico 500–2400 us para 0–180°. [VERIFICAR con el servo real]
 #define SERVO_PULSO_MIN_US 500
 #define SERVO_PULSO_MAX_US 2400
 // Ángulo del servo para cada nivel: 0 sin datos, 1 verde, 2 amarillo, 3 rojo.

@@ -9,6 +9,11 @@ Estructura de la página:
   menú        secciones (En vivo, Ráfagas, Estación, Boya, Registro)
   tarjetas    último Hm0, Tp, θ y nivel, siempre visibles
   sección     contenido de la sección elegida
+
+La página se construye una vez por cada navegador que la abre; refrescar(), cada
+0,5 s, copia el estado de Sistema.est a los elementos ya creados.
+
+Autor: Juan José Giraldo Arbeláez
 """
 
 from __future__ import annotations
@@ -51,6 +56,7 @@ body.body--dark .q-card { background: #1a2129; }
 
 
 def _bandera(est, b: Bandera) -> bool:
+    """True si hay estado de la boya y tiene esa bandera."""
     return bool(est and (est.banderas & b))
 
 
@@ -94,6 +100,7 @@ def _kpi(titulo: str, icono: str):
 
 
 def _seccion(titulo: str, icono: str, subtitulo: str = ""):
+    """Título de una tarjeta, con icono y subtítulo."""
     with ui.row().classes("items-center gap-2 q-mb-sm"):
         ui.icon(icono, size="sm", color="primary")
         ui.label(titulo).classes("text-h6")
@@ -110,6 +117,7 @@ def _fila_estado(nombre: str):
 
 
 def _poner_estado(icono, ok: bool | None) -> None:
+    """Verde si ok, rojo si no, gris si todavía no hay dato (None)."""
     if ok is None:
         icono.props("name=radio_button_unchecked color=grey")
     else:
@@ -117,6 +125,7 @@ def _poner_estado(icono, ok: bool | None) -> None:
 
 
 def _archivos_csv(carpeta: Path) -> dict[str, str]:
+    """Ráfagas guardadas en la carpeta, la más reciente primero."""
     if not carpeta.exists():
         return {}
     rutas = sorted((r for r in carpeta.glob("*.csv") if r.name != "resultados.csv"),
@@ -125,6 +134,7 @@ def _archivos_csv(carpeta: Path) -> dict[str, str]:
 
 
 def construir(sis: Sistema) -> None:
+    """Registra la página principal. ui.run() se llama en __main__.py."""
     cfg = sis.cfg
 
     @ui.page("/")
@@ -150,6 +160,7 @@ def construir(sis: Sistema) -> None:
             badge_nivel = ui.badge("Sin datos", color="grey").classes("text-subtitle2 q-px-sm q-py-xs")
 
             def cambiar_modo():
+                """Alterna automático -> claro -> oscuro."""
                 modo.value = MODOS[(MODOS.index(modo.value) + 1) % len(MODOS)]
                 btn_modo.props(f"icon={ICONO_MODO[modo.value]}")
                 tip_modo.text = f"Modo: {NOMBRE_MODO[modo.value]}"
@@ -271,6 +282,7 @@ def construir(sis: Sistema) -> None:
                         ui.label(f"La lista muestra los CSV de {cfg.carpeta_datos}.").classes("text-caption opacity-70 q-px-sm")
 
                     def _refrescar_csv():
+                        """Actualiza la lista de archivos que se pueden procesar."""
                         sel_csv.set_options(_archivos_csv(cfg.carpeta_datos))
 
                     _refrescar_csv()
@@ -314,6 +326,7 @@ def construir(sis: Sistema) -> None:
                                  "medianas, y H2 entre las medianas y las grandes.").classes("text-caption opacity-70")
 
                     def _aplicar_umbrales(h1, h2):
+                        """Valida, guarda y avisa; un campo vacío cuenta como sin umbral."""
                         try:
                             n = sis.fijar_umbrales(math.nan if h1 is None else h1, math.nan if h2 is None else h2)
                             ui.notify(f"Umbrales aplicados: nivel {NOMBRE_NIVEL[n]}", type="positive")
@@ -322,6 +335,7 @@ def construir(sis: Sistema) -> None:
                         _mostrar_umbrales()
 
                     def _mostrar_umbrales():
+                        """Escribe en la página los umbrales vigentes."""
                         sin = math.isnan(cfg.h1) or math.isnan(cfg.h2)
                         num_h1.value = None if sin else cfg.h1
                         num_h2.value = None if sin else cfg.h2
@@ -330,6 +344,7 @@ def construir(sis: Sistema) -> None:
                         lbl_umbrales_menu.text = f"Umbrales: {texto}"
 
                     def _equivalencia():
+                        """Altura de olas regulares equivalente a cada umbral (H = Hm0/√2)."""
                         partes = [f"{nombre} = {v:g} m de Hm0 ≈ olas regulares de H = {v / 1.414:.3f} m"
                                   for nombre, v in (("H1", num_h1.value), ("H2", num_h2.value))
                                   if v is not None and not math.isnan(v)]
@@ -364,6 +379,7 @@ def construir(sis: Sistema) -> None:
                     _equivalencia()
 
                     def _enviar(funcion, *args):
+                        """Llama a un método de Sistema y muestra el error si un valor no sirve."""
                         try:
                             funcion(*args)
                         except (ValueError, TypeError) as err:
@@ -472,6 +488,7 @@ def construir(sis: Sistema) -> None:
                                 .classes("text-caption opacity-70")
 
                             def _calibrar_sesgo():
+                                """Guarda el sesgo del giróscopo con la última ráfaga en reposo."""
                                 try:
                                     sis.calibrar_sesgo_giro()
                                     ui.notify("Sesgo del giróscopo guardado", type="positive")
@@ -483,6 +500,7 @@ def construir(sis: Sistema) -> None:
                                       on_click=_calibrar_sesgo).classes("q-mt-sm")
 
                             def _mostrar_sesgo():
+                                """Sesgo vigente y de qué ráfaga salió."""
                                 c = cfg.calibracion()
                                 dps = np.degrees(c.sesgo_gir)
                                 origen = ""
@@ -502,6 +520,7 @@ def construir(sis: Sistema) -> None:
                         registro = ui.log(max_lines=500).classes("w-full h-[32rem] dato")
 
         # ------------------------------------------------ actualización periódica
+        # Último mensaje, resultado y ajustes ya mostrados, para no redibujar sin cambios
         vistos = {"msg": 0, "res": None, "aj": None}
         lbl_servo.bind_text_from(sl_servo, "value", lambda v: f"Posición de prueba: {int(v)}°")
         lbl_dur.bind_text_from(sl_dur, "value", lambda v: f"Duración: {int(v)} s ({v / 60:.1f} min)")
@@ -512,6 +531,7 @@ def construir(sis: Sistema) -> None:
                                 lambda v: "WiFi de mantenimiento: apagar" if not v else f"WiFi de mantenimiento: {int(v)} min")
 
         def refrescar():
+            """Copia el estado del sistema a la página."""
             e = sis.est
 
             # encabezado

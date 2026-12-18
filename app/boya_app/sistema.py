@@ -1,6 +1,18 @@
 """Núcleo de la app: enlace serie, ráfagas, procesamiento, alerta y nube.
 
-Independiente de la interfaz: la UI (ui.py) solo lee su estado y llama métodos.
+Independiente de la interfaz: la UI (ui.py) solo lee su estado (Sistema.est) y
+llama métodos. Así la lógica se prueba sin navegador y sin hardware.
+
+Hilos:
+  _bucle_lectura   lee el puerto serie línea a línea y se reconecta si se desconecta
+  _bucle_nivel     envía el nivel de alerta a la estación cada 2 s
+  _procesar        uno por ráfaga, para no detener la lectura mientras calcula
+
+Camino de una ráfaga:
+  iniciar_rafaga() -> muestras al buffer -> _cerrar_rafaga() guarda el CSV
+  -> _procesar() calcula, fija el nivel, anota el resultado y lo publica
+
+Autor: Juan José Giraldo Arbeláez
 """
 
 from __future__ import annotations
@@ -48,6 +60,7 @@ def nivel_alerta(hm0: float, h1: float, h2: float) -> int:
 
 @dataclass
 class Resultado:
+    """Una ráfaga procesada. No es confiable si se perdió más de MAX_FALTANTES."""
     rafaga: int
     hora: str
     oleaje: ResultadoOleaje
@@ -59,6 +72,7 @@ class Resultado:
 
 @dataclass
 class EstadoSistema:
+    """Todo lo que la interfaz necesita mostrar."""
     conectado: bool = False
     error_conexion: str = ""
     ultimo_estado: p.Estado | None = None
@@ -77,6 +91,7 @@ class EstadoSistema:
 
 
 class Sistema:
+    """Une la conexión serie, el procesamiento, la alerta y la nube."""
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.est = EstadoSistema()
@@ -85,7 +100,7 @@ class Sistema:
         self._puerto = None
         self._lock = threading.Lock()
         self._id_cmd = 0
-        self._buffer: list[list[int]] = []
+        self._buffer: list[list[int]] = []  # muestras crudas de la ráfaga en curso
         self._numero_rafaga = 0
         self._ultima_muestra = 0.0
         self._parar = threading.Event()
@@ -93,13 +108,16 @@ class Sistema:
 
     # ------------------------------------------------ conexión
     def iniciar(self) -> None:
+        """Arranca los hilos de lectura y de nivel de alerta."""
         threading.Thread(target=self._bucle_lectura, daemon=True).start()
         threading.Thread(target=self._bucle_nivel, daemon=True).start()
 
     def detener(self) -> None:
+        """Pide a los hilos que terminen."""
         self._parar.set()
 
     def _abrir(self):
+        """Abre el puerto serie, o el simulador, que tiene la misma interfaz."""
         if self.cfg.simulado:
             from .simulador import Simulador
             return Simulador(fs_hz=self.cfg.fs_hz)
@@ -126,6 +144,7 @@ class Sistema:
         return getattr(self._puerto, "port", None) or self.cfg.puerto
 
     def _bucle_lectura(self) -> None:
+        """Lee mientras haya conexión; si se cae, reintenta cada 2 s."""
         while not self._parar.is_set():
             try:
                 self._puerto = self._abrir()
@@ -142,6 +161,7 @@ class Sistema:
                 time.sleep(2)
 
     def _escribir(self, texto: str) -> bool:
+        """Envía una línea por el puerto serie. False si no hay conexión."""
         try:
             if self._puerto is None:
                 return False
@@ -152,12 +172,14 @@ class Sistema:
             return False
 
     def _msg(self, texto: str) -> None:
+        """Agrega un mensaje con hora al registro de la interfaz."""
         self.est.total_mensajes += 1
         self.est.mensajes.append((self.est.total_mensajes, f"{time.strftime('%H:%M:%S')} {texto}"))
         log.info(texto)
 
     # ------------------------------------------------ mensajes entrantes
     def _atender(self, m) -> None:
+        """Actualiza el estado con un mensaje ya interpretado."""
         if isinstance(m, p.Muestra):
             ax, ay, az = m.acc
             esc = self.cfg.escalas.acc
@@ -195,12 +217,14 @@ class Sistema:
 
     # ------------------------------------------------ comandos
     def comando(self, codigo: p.Codigo, valor: int = 0) -> int:
+        """Envía un comando a la boya y devuelve su id (1–255, cíclico)."""
         self._id_cmd = self._id_cmd % 255 + 1
         self._escribir(p.linea_comando(self._id_cmd, codigo, valor))
         self._msg(f"Comando {self._id_cmd}: {codigo.name} {valor}")
         return self._id_cmd
 
     def iniciar_rafaga(self, segundos: int) -> None:
+        """Vacía el buffer y pide a la boya una ráfaga de esa duración."""
         with self._lock:
             self._buffer = []
         self.est.muestras_rafaga = 0
@@ -212,13 +236,16 @@ class Sistema:
         self.comando(p.Codigo.DETENER_RAFAGA)
 
     def sincronizar_hora(self) -> None:
+        """Envía la hora del PC al reloj de la boya (requiere el DS1302)."""
         self.comando(p.Codigo.FIJAR_HORA, int(time.time()))
 
     def fijar_fs(self, fs: int) -> None:
+        """Cambia la frecuencia de muestreo de la boya (5–50 Hz, sin ráfaga en curso)."""
         self.cfg.fs_hz = fs
         self.comando(p.Codigo.FIJAR_FS, fs)
 
     def wifi_mantenimiento(self, minutos: int) -> None:
+        """Enciende el WiFi de la boya por esos minutos; 0 lo apaga."""
         self.comando(p.Codigo.WIFI_MANT, minutos)
 
     def fijar_umbrales(self, h1: float, h2: float) -> int:
@@ -277,19 +304,23 @@ class Sistema:
         self._escribir(p.linea_posicion_servo(angulo))
 
     def fijar_angulos(self, angulos) -> None:
+        """Guarda en la estación el ángulo del servo para cada nivel (4 valores)."""
         self._escribir(p.linea_angulos(angulos))
         self._msg(f"Ángulos del servo enviados: {', '.join(str(int(a)) for a in angulos)}°")
 
     def fijar_buzzer(self, tonos, cada_ms: int, pitido_ms: int) -> None:
+        """Guarda en la estación los tonos de los niveles 1 a 3 y el ritmo."""
         self._escribir(p.linea_buzzer(tonos, cada_ms, pitido_ms))
         self._msg(f"Buzzer enviado: tonos {', '.join(str(int(t)) for t in tonos)} Hz, "
                   f"pitido {int(pitido_ms)} ms cada {int(cada_ms) / 1000:g} s")
 
     def probar_tono(self, hz: int, ms: int = 500) -> None:
+        """Hace sonar el buzzer una vez."""
         self._escribir(p.linea_tono_prueba(hz, ms))
 
     # ------------------------------------------------ nivel de alerta hacia la estación
     def _bucle_nivel(self) -> None:
+        """Repite el nivel cada 2 s: si deja de llegar, la estación pasa a "sin datos"."""
         while not self._parar.is_set():
             if self.est.conectado and self.est.ajustes_estacion is None:
                 # La estación los reporta al arrancar; si no llegaron, se piden.
@@ -306,6 +337,7 @@ class Sistema:
 
     # ------------------------------------------------ procesamiento
     def _cerrar_rafaga(self) -> None:
+        """Guarda la ráfaga en CSV y la procesa en otro hilo."""
         self.est.en_rafaga = False
         with self._lock:
             datos = np.array(self._buffer, dtype=float)
@@ -338,6 +370,7 @@ class Sistema:
         threading.Thread(target=self._procesar, args=(datos, numero, str(ruta)), daemon=True).start()
 
     def _procesar(self, datos: np.ndarray, numero: int, archivo: str) -> None:
+        """Calcula los parámetros de una ráfaga y reparte el resultado (nivel, CSV, nube)."""
         self.est.procesando = True
         try:
             fs = float(self.cfg.fs_hz)

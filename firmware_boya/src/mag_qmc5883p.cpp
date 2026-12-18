@@ -1,3 +1,14 @@
+/*
+ ******************************************************************************
+ * @file    mag_qmc5883p.cpp
+ * @author  Juan José Giraldo Arbeláez
+ * @brief   Implementación del driver del QMC5883P (ver mag_qmc5883p.h)
+ ******************************************************************************
+ *
+ * Las direcciones de los registros salen de la tabla 14 de la hoja de datos.
+ ******************************************************************************
+ */
+
 #include "mag_qmc5883p.h"
 
 static const uint8_t R_CHIPID = 0x00;
@@ -8,6 +19,7 @@ static const uint8_t R_CTRL2  = 0x0B;
 static const uint8_t R_SIGNO  = 0x29;
 static const uint8_t CHIPID_QMC5883P = 0x80;
 
+// Escribe un registro. true si el chip respondió.
 bool MagQmc5883p::escribir(uint8_t reg, uint8_t valor) {
   bus_->beginTransmission(dir_);
   bus_->write(reg);
@@ -15,6 +27,7 @@ bool MagQmc5883p::escribir(uint8_t reg, uint8_t valor) {
   return bus_->endTransmission() == 0;
 }
 
+// Lee n registros consecutivos a partir de reg.
 bool MagQmc5883p::leerBytes(uint8_t reg, uint8_t n, uint8_t *dst) {
   bus_->beginTransmission(dir_);
   bus_->write(reg);
@@ -24,6 +37,8 @@ bool MagQmc5883p::leerBytes(uint8_t reg, uint8_t n, uint8_t *dst) {
   return true;
 }
 
+// Comprueba el CHIPID antes de configurar: otros módulos GY-273 traen chips
+// distintos (HMC5883L, QMC5883L) con otra dirección y otros registros.
 bool MagQmc5883p::iniciar(TwoWire &bus, uint8_t direccion, uint8_t ctrl1, uint8_t ctrl2) {
   bus_ = &bus;
   dir_ = direccion;
@@ -41,6 +56,7 @@ bool MagQmc5883p::iniciar(TwoWire &bus, uint8_t direccion, uint8_t ctrl1, uint8_
   return ok_;
 }
 
+// Si todavía no hay dato nuevo (DRDY = 0), entrega el último leído.
 bool MagQmc5883p::leer(int16_t mag[3]) {
   bool nuevo = false;
   if (ok_) {

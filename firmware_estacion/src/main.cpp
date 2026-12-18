@@ -1,12 +1,35 @@
-// Firmware de la estación en tierra (opción C, híbrida).
-//
-// - Recibe por NRF24 los paquetes de la boya y los reenvía al PC por USB como
-//   líneas de texto (docs/protocolo.md).
-// - Recibe del PC el nivel de alerta y mueve el servo (banderín) y el buzzer.
-// - Recibe del PC comandos para la boya y se los entrega en el ACK del NRF24.
-// - Falla segura: sin datos de la boya o sin nivel del PC -> nivel 0.
-// - Ángulos del servo y tonos del buzzer ajustables desde la app; se guardan
-//   en la memoria no volátil (NVS) y sobreviven a un reinicio.
+/*
+ ******************************************************************************
+ * @file    main.cpp (estación)
+ * @author  Juan José Giraldo Arbeláez
+ * @brief   Puente entre la boya y el PC, con alerta visual y sonora
+ ******************************************************************************
+ *
+ * DESCRIPCIÓN GENERAL
+ * La estación está en tierra, conectada por USB al PC. Recibe por radio los
+ * paquetes de la boya y los entrega al PC como líneas de texto. En sentido
+ * contrario recibe el nivel de alerta, que muestra con un banderín (servo) y un
+ * buzzer, y los comandos para la boya, que entrega en el acuse (ACK) del NRF24.
+ *
+ * ─── Conexiones (detalle en docs/conexiones.md) ─────────────────────────────
+ *  VSPI  18, 19, 23, CSN 5, CE 4   NRF24L01+PA+LNA
+ *  PWM   13                        servo SG92R (banderín)
+ *  PWM   27                        buzzer pasivo
+ *  USB   115200 baudios            PC (docs/protocolo.md)
+ *
+ * ─── Niveles de alerta ──────────────────────────────────────────────────────
+ *  0 sin datos · 1 verde · 2 amarillo · 3 rojo
+ *  El nivel lo calcula la app con Hm0 y los umbrales H1 y H2.
+ *
+ * ─── Falla segura ───────────────────────────────────────────────────────────
+ *  Si deja de oír a la boya (TIMEOUT_BOYA_MS) o al PC (TIMEOUT_PC_MS), pasa al
+ *  nivel 0: un banderín en verde sin datos sería una alerta falsa de calma.
+ *
+ * ─── Ajustes ────────────────────────────────────────────────────────────────
+ *  Los ángulos del servo y los tonos del buzzer se cambian desde la app y se
+ *  guardan en la memoria no volátil (NVS): sobreviven a un reinicio.
+ ******************************************************************************
+ */
 
 #include <Arduino.h>
 #include <SPI.h>
@@ -50,6 +73,8 @@ static Preferences prefs;
 static String lineaSerie;
 
 // ---------------------------------------------------------------- Actuadores
+// Ángulo (0–180°) -> ancho de pulso (us) -> ciclo útil de 16 bits. El servo espera
+// un pulso cada 20 ms (50 Hz), por eso se divide entre 20000 us.
 static void moverServo(int angulo) {
   angulo = constrain(angulo, 0, 180);
   uint32_t pulso = map(angulo, 0, 180, SERVO_PULSO_MIN_US, SERVO_PULSO_MAX_US);
@@ -57,6 +82,7 @@ static void moverServo(int angulo) {
   ledcWrite(LEDC_CANAL_SERVO, duty);
 }
 
+// Mueve el banderín solo cuando el nivel cambia.
 static void aplicarNivel(int nivel) {
   if (nivel == nivelAplicado) return;
   nivelAplicado = nivel;
@@ -64,11 +90,13 @@ static void aplicarNivel(int nivel) {
   Serial.printf("I,nivel aplicado %d\n", nivel);
 }
 
+// Termina la calibración y devuelve el banderín al ángulo del nivel vigente.
 static void terminarServoPrueba() {
   servoPrueba = -1;
   moverServo(anguloNivel[nivelAplicado < 0 ? 0 : nivelAplicado]);
 }
 
+// La posición de prueba caduca sola, por si se cierra la app a mitad de calibración.
 static void atenderServoPrueba() {
   if (servoPrueba >= 0 && millis() - servoPruebaDesdeMs >= SERVO_PRUEBA_MS) {
     terminarServoPrueba();
@@ -76,6 +104,7 @@ static void atenderServoPrueba() {
   }
 }
 
+// Arranca un pitido; atenderBuzzer() lo apaga al cumplirse ms, sin usar delay().
 static void pitar(int hz, uint32_t ms) {
   ledcWriteTone(LEDC_CANAL_BUZZER, hz);
   ultimoPitidoMs = millis();
@@ -83,6 +112,7 @@ static void pitar(int hz, uint32_t ms) {
   pitando = true;
 }
 
+// Pitidos periódicos con el tono del nivel aplicado.
 static void atenderBuzzer() {
   int tono = nivelAplicado <= 0 ? 0 : tonoNivel[nivelAplicado];  // nivel 0: silencio
   uint32_t ahora = millis();
@@ -94,8 +124,10 @@ static void atenderBuzzer() {
 }
 
 // ---------------------------------------------------------------- Ajustes (NVS)
+// 0 = silencio; si no, dentro de los límites de config.h.
 static bool tonoValido(long hz) { return hz == 0 || (hz >= TONO_MIN_HZ && hz <= TONO_MAX_HZ); }
 
+// Lee los ajustes guardados y descarta los que estén fuera de rango.
 static void cargarAjustes() {
   prefs.begin("estacion", true);  // solo lectura; si no existe se usan los de fábrica
   char k[4];
@@ -116,6 +148,7 @@ static void cargarAjustes() {
   }
 }
 
+// Claves de la NVS: a0..a3 ángulos, t0..t3 tonos, pit y cada en ms.
 static void guardarAjustes() {
   prefs.begin("estacion", false);
   char k[4];
@@ -130,7 +163,7 @@ static void guardarAjustes() {
   prefs.end();
 }
 
-// K,a0,a1,a2,a3,t1,t2,t3,cada_ms,pitido_ms
+// Informa al PC los ajustes vigentes: K,a0,a1,a2,a3,t1,t2,t3,cada_ms,pitido_ms
 static void reportarAjustes() {
   Serial.printf("K,%d,%d,%d,%d,%d,%d,%d,%lu,%lu\n", anguloNivel[0], anguloNivel[1], anguloNivel[2],
                 anguloNivel[3], tonoNivel[1], tonoNivel[2], tonoNivel[3], (unsigned long)cadaMs,
@@ -155,12 +188,16 @@ static int leerEnteros(const String &l, long *v, int max) {
 }
 
 // ---------------------------------------------------------------- Radio
+// Deja el comando listo para viajar en el ACK del próximo paquete de la boya. Se
+// repite en cada paquete hasta que la boya lo confirma en su estado.
 static void cargarAckPendiente() {
   if (pendiente.id == 0) return;
   radio.flush_tx();
   radio.writeAckPayload(1, &pendiente, sizeof(pendiente));
 }
 
+// Cuenta recibidos y perdidos con los saltos del número de secuencia. La resta en
+// uint16_t funciona también cuando el contador pasa de 65535 a 0.
 static void contarSeq(uint16_t seq) {
   if (ultimoSeq >= 0) {
     uint16_t salto = (uint16_t)(seq - (uint16_t)ultimoSeq);
@@ -171,6 +208,7 @@ static void contarSeq(uint16_t seq) {
   ultimoPaqueteMs = millis();
 }
 
+// Vacía la cola del NRF24 y reenvía cada paquete al PC: muestras (M) y estado (E).
 static void leerRadio() {
   uint8_t tubo;
   while (radioOk && radio.available(&tubo)) {
@@ -205,6 +243,8 @@ static void leerRadio() {
 // Líneas del PC (docs/protocolo.md):
 //   N,<nivel>   C,<id>,<codigo>,<valor>   K   A,a0,a1,a2,a3   P,angulo
 //   B,t1,t2,t3,cada_ms,pitido_ms   T,hz,ms
+// Todo valor se valida antes de aplicarlo; si no sirve, se responde con una línea I
+// y no se cambia nada.
 static void procesarLinea(const String &l) {
   long v[5];
   if (l == "K") {
@@ -264,6 +304,7 @@ static void procesarLinea(const String &l) {
   }
 }
 
+// Arma líneas carácter a carácter, sin bloquear. El límite de 64 protege la memoria.
 static void leerSerie() {
   while (Serial.available()) {
     char ch = (char)Serial.read();
@@ -273,6 +314,7 @@ static void leerSerie() {
 }
 
 // ---------------------------------------------------------------- setup / loop
+// El servo arranca en "sin datos" antes de iniciar la radio.
 void setup() {
   Serial.begin(115200);
   delay(200);
@@ -301,6 +343,7 @@ void setup() {
   Serial.printf("I,radio %s\n", radioOk ? "OK" : "FALLA");
 }
 
+// Ciclo principal, sin delay(): serie, radio, nivel de alerta y reporte del enlace.
 void loop() {
   leerSerie();
   leerRadio();
@@ -317,6 +360,7 @@ void loop() {
   atenderServoPrueba();
   atenderBuzzer();
 
+  // Estado del enlace cada segundo (línea L).
   if (ahora - ultimoReporteMs >= 1000) {
     ultimoReporteMs = ahora;
     Serial.printf("L,%lu,%lu,%lu\n", (unsigned long)recibidos, (unsigned long)perdidos,

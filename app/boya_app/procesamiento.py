@@ -1,6 +1,6 @@
 """Procesamiento de una ráfaga: de cuentas crudas de la IMU a Hm0, Tp y θ.
 
-Cadena (docs/arquitectura.md, sección Procesamiento):
+Cadena (explicada con sus ecuaciones en docs/procesamiento.md):
   1. Cuentas -> unidades físicas (escalas de la hoja de datos).
   2. Ejes del magnetómetro AK8963 -> ejes del acelerómetro del MPU-9250.
   3. Calibración (sesgos, hierro duro y blando).
@@ -15,12 +15,17 @@ Cadena (docs/arquitectura.md, sección Procesamiento):
 Convención de dirección del proyecto: NÁUTICA, ángulo DESDE donde viene la ola,
 medido desde el norte geográfico, en sentido horario.
 
-Supuestos e incertidumbres (también en CLAUDE.md):
+Supuestos e incertidumbres:
   - Teoría lineal; la boya sigue la superficie (casco pequeño frente a la longitud de onda).
   - La división por (2πf)^4 amplifica el ruido de baja frecuencia: f1 debe quedar por
     encima del ruido de la IMU (se mide con la boya quieta).
   - El signo de la dirección se verificó con oleaje sintético (tests/); en el canal se
     valida con el eje conocido del canal.
+  - El magnetómetro de la boya 1 es un QMC5883P (GY-273) y aquí todavía se aplican la
+    escala y los ejes del AK8963. Por eso θ con la boya real aún no está validada.
+    Altura y periodo se pueden calcular sin magnetómetro (con_magnetometro=False).
+
+Autor: Juan José Giraldo Arbeláez
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ MAG_UT_POR_CUENTA = 0.15
 
 @dataclass
 class Escalas:
+    """Factores de cuentas crudas (int16) a unidades, según el rango configurado en la IMU."""
     rango_acc_g: int = 2
     rango_gir_dps: int = 250
 
@@ -74,6 +80,7 @@ class Calibracion:
 
 @dataclass
 class ResultadoOleaje:
+    """Resultado de una ráfaga: parámetros espectrales y estadística ola por ola."""
     hm0: float            # m
     tp: float             # s
     direccion: float      # °, náutica (desde donde viene), NaN si no hay magnetómetro
@@ -98,7 +105,7 @@ RUMBOS = (("N", "norte"), ("NNE", "norte-noreste"), ("NE", "noreste"), ("ENE", "
 def punto_cardinal(grados: float) -> tuple[str, str]:
     """Grados náuticos -> (abreviatura, nombre) del rumbo de 16 puntos (sectores de 22,5°).
 
-    347,5°–11,25° es N, 11,25°–33,75° es NNE, etc. NaN -> ("—", "sin dirección").
+    348,75°–11,25° es N, 11,25°–33,75° es NNE, etc. NaN -> ("—", "sin dirección").
     """
     if grados is None or not np.isfinite(grados):
         return "—", "sin dirección"
@@ -113,7 +120,7 @@ def texto_direccion(grados: float) -> str:
     return f"{g}° {punto_cardinal(g)[0]}"
 
 
-# ---------------------------------------------------------------- 1–3
+# ---------------------------------------------------------------- pasos 1 a 3: unidades, ejes y calibración
 def a_unidades(acc_c, gir_c, mag_c, esc: Escalas, cal: Calibracion):
     """Cuentas crudas (N x 3) -> acc m/s², gir rad/s, mag µT en ejes del acelerómetro."""
     acc = np.asarray(acc_c, float) * esc.acc - cal.sesgo_acc
@@ -133,7 +140,7 @@ def alinear_magnetometro(mag_ak: np.ndarray) -> np.ndarray:
     return np.column_stack([m[:, 1], m[:, 0], -m[:, 2]])
 
 
-# ---------------------------------------------------------------- 4–5
+# ---------------------------------------------------------------- pasos 4 y 5: orientación y marco ENU
 def orientacion(acc, gir, mag, fs: float, ganancia: float | None = None) -> np.ndarray:
     """Cuaterniones (N x 4, w x y z) del cuerpo al marco Norte-Oeste-Arriba de ahrs.
 
@@ -156,8 +163,10 @@ def aceleracion_enu(acc, q, declinacion_deg: float = 0.0) -> np.ndarray:
     ahrs (Madgwick) usa Norte-Oeste-Arriba magnético y su cuaternión lleva vectores
     del cuerpo a ese marco (verificado en tests/test_procesamiento.py).
     """
+    # scipy ordena el cuaternión (x, y, z, w); ahrs, (w, x, y, z)
     rot = Rotation.from_quat(np.column_stack([q[:, 1], q[:, 2], q[:, 3], q[:, 0]]))
     nwu = rot.apply(acc)
+    # Este = −Oeste; a la vertical se le resta la gravedad que mide el acelerómetro en reposo
     enu = np.column_stack([-nwu[:, 1], nwu[:, 0], nwu[:, 2] - G])
     if declinacion_deg:
         # Norte magnético -> geográfico: girar el plano horizontal por la declinación.
@@ -168,7 +177,7 @@ def aceleracion_enu(acc, q, declinacion_deg: float = 0.0) -> np.ndarray:
     return enu
 
 
-# ---------------------------------------------------------------- 6–7
+# ---------------------------------------------------------------- pasos 6 y 7: espectros, Hm0, Tp y θ
 def parametros_oleaje(a_enu: np.ndarray, fs: float, f1: float, f2: float,
                       nperseg: int | None = None, con_direccion: bool = True) -> ResultadoOleaje:
     """Hm0, Tp y dirección media a partir de la aceleración ENU (N x 3).
@@ -194,6 +203,7 @@ def parametros_oleaje(a_enu: np.ndarray, fs: float, f1: float, f2: float,
     if not banda.any():
         raise ValueError(f"No hay frecuencias del espectro en la banda {f1}–{f2} Hz")
 
+    # Dos integraciones en el tiempo = dividir el espectro entre (2πf)^4
     s_eta = np.zeros_like(s_zz)
     s_eta[banda] = s_zz[banda] / (2 * np.pi * f[banda]) ** 4
     m0 = float(np.trapezoid(s_eta[banda], f[banda]))
@@ -220,7 +230,7 @@ def parametros_oleaje(a_enu: np.ndarray, fs: float, f1: float, f2: float,
                            f=f, s_eta=s_eta, banda=(f1, f2), **olas)
 
 
-# ---------------------------------------------------------------- 8
+# ---------------------------------------------------------------- paso 8: elevación y olas una por una
 BORDE = 0.05  # fracción de cada extremo con ventana de Tukey; esas olas se descartan
 
 
@@ -243,6 +253,7 @@ def elevacion(az: np.ndarray, fs: float, f1: float, f2: float) -> np.ndarray:
 def olas_por_cruce_cero(eta: np.ndarray, fs: float) -> dict:
     """Olas por cruce por cero ascendente: H = cresta − valle entre dos cruces, T = tiempo entre cruces."""
     n = len(eta)
+    # muestras justo antes de cada cruce ascendente, sin los bordes de la ventana
     zc = np.where((eta[:-1] < 0) & (eta[1:] >= 0))[0]
     zc = zc[(zc >= BORDE * n) & (zc <= (1 - BORDE) * n)]
     if len(zc) < 2:

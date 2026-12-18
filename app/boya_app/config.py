@@ -1,5 +1,11 @@
-"""Configuración de la app. Lee config.toml (no se sube al repositorio) o, si no
-existe, config.ejemplo.toml."""
+"""Configuración de la app.
+
+Lee config.toml (no se sube al repositorio porque lleva la clave de ThingSpeak) o,
+si no existe, config.ejemplo.toml. Los umbrales y ThingSpeak también se cambian
+desde la interfaz: guardar_valores() reescribe solo esas claves del archivo.
+
+Autor: Juan José Giraldo Arbeláez
+"""
 
 from __future__ import annotations
 
@@ -19,29 +25,37 @@ RAIZ_APP = Path(__file__).resolve().parent.parent
 
 @dataclass
 class Config:
-    puerto: str = "/dev/ttyUSB0"
+    """Valores de la app. Los que no estén en el archivo conservan estos valores."""
+    # conexión
+    puerto: str = "/dev/ttyUSB0"  # o "auto": primer puerto serie USB disponible
     baudios: int = 115200
     simulado: bool = False
-    fs_hz: int = 20
-    rafaga_s: int = 600
-    f1: float = 0.2
-    f2: float = 2.0
-    rango_acc_g: int = 2
+    # muestreo
+    fs_hz: int = 20       # Hz; la app toma después la que reporta la boya
+    rafaga_s: int = 600   # s
+    # procesamiento
+    f1: float = 0.2       # Hz, por encima del ruido de baja frecuencia de la IMU
+    f2: float = 2.0       # Hz, por debajo de fs/2
+    rango_acc_g: int = 2  # los dos rangos deben ser los del config.h de la boya
     rango_gir_dps: int = 250
-    declinacion_deg: float = 0.0
+    declinacion_deg: float = 0.0  # declinación magnética del sitio, + al este
     archivo_calibracion: str = "calibracion.json"
+    # alerta: umbrales sobre Hm0 en m; NaN = sin definir (nivel 0)
     h1: float = math.nan
     h2: float = math.nan
+    # ThingSpeak
     ts_activo: bool = False
     ts_clave: str = ""
     ts_intervalo_s: int = 20
     ts_canal: str = ""  # Channel ID, para el enlace de la vista pública
+    # interfaz y archivos
     puerto_web: int = 8080
     carpeta_datos: Path = field(default_factory=lambda: RAIZ_APP / "datos")
     ruta: Path | None = None  # archivo del que se cargó
 
     @property
     def escalas(self) -> Escalas:
+        """Factores de cuentas a unidades según los rangos de la IMU."""
         return Escalas(self.rango_acc_g, self.rango_gir_dps)
 
     @property
@@ -49,6 +63,9 @@ class Config:
         return RAIZ_APP / self.archivo_calibracion
 
     def calibracion(self) -> Calibracion:
+        """Coeficientes de calibracion.json; los que falten quedan neutros.
+
+        Se lee en cada ráfaga, así una calibración nueva se aplica sin reiniciar."""
         ruta = self.ruta_calibracion
         cal = Calibracion(declinacion_deg=self.declinacion_deg)
         if ruta.exists():
@@ -61,6 +78,7 @@ class Config:
 
 
 def cargar(ruta: Path | None = None) -> Config:
+    """Lee el archivo TOML y devuelve la configuración completa."""
     if ruta is None:
         ruta = RAIZ_APP / "config.toml"
         if not ruta.exists():
@@ -92,6 +110,7 @@ def cargar(ruta: Path | None = None) -> Config:
 
 
 def _toml(x) -> str:
+    """Un valor de Python escrito en formato TOML."""
     if isinstance(x, bool):
         return "true" if x else "false"
     if isinstance(x, (int, float)):
@@ -127,4 +146,5 @@ def guardar_valores(ruta: Path, seccion: str, valores: dict) -> None:
 
 
 def guardar_umbrales(ruta: Path, h1: float, h2: float) -> None:
+    """Guarda H1 y H2 en la sección [alerta]."""
     guardar_valores(ruta, "alerta", {"h1": float(h1), "h2": float(h2)})

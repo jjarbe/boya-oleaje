@@ -2,7 +2,7 @@
 
 Campos del canal (docs/protocolo.md):
   1 Hm0 (m)  2 Tp (s)  3 θ (°, náutica)  4 nivel de alerta
-  5 batería de la boya (V)  6 paquetes perdidos  7 banderas  8 libre
+  5 batería (V, 0 = sin medición)  6 paquetes perdidos  7 banderas  8 prueba
 
 Cola de envíos: cada resultado entra a una cola guardada en disco con su hora
 (created_at). Un hilo la vacía respetando el intervalo mínimo; si no hay internet
@@ -10,6 +10,8 @@ Cola de envíos: cada resultado entra a una cola guardada en disco con su hora
 API (mathworks.com/help/thingspeak/writedata.html, leída el 2026-12-17):
   POST /update con api_key, fieldN y created_at opcional (ISO 8601, único por canal);
   responde el número de entrada, o 0 si falla.
+
+Autor: Juan José Giraldo Arbeláez
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ def ahora_iso() -> str:
 
 
 class ThingSpeak:
+    """Cola persistente de resultados y el hilo que la envía."""
     def __init__(self, clave: str, intervalo_min_s: int = 20, activo: bool = True,
                  aviso: Callable[[str], None] | None = None, ruta_pendientes: Path | None = None,
                  canal: str = ""):
@@ -58,6 +61,7 @@ class ThingSpeak:
 
     # ------------------------------------------------ configuración
     def configurar(self, clave: str, activo: bool, canal: str | None = None) -> None:
+        """Cambia la clave o el canal sin reiniciar la app; sin clave queda inactivo."""
         self.clave = "".join((clave or "").split())  # sin espacios (copiados por error)
         self.activo = bool(activo) and bool(self.clave)
         if canal is not None:
@@ -67,10 +71,12 @@ class ThingSpeak:
 
     @property
     def enlace_canal(self) -> str:
+        """Dirección de la vista pública del canal."""
         return f"https://thingspeak.com/channels/{self.canal}" if self.canal else ""
 
     # ------------------------------------------------ cola
     def _cargar(self) -> list[dict]:
+        """Recupera la cola que quedó de la sesión anterior."""
         if self.ruta and self.ruta.exists():
             try:
                 return json.loads(self.ruta.read_text())
@@ -96,6 +102,7 @@ class ThingSpeak:
         self._hay_trabajo.set()
 
     def reintentar(self) -> None:
+        """Intenta enviar de inmediato, sin esperar el intervalo."""
         self._ultimo_envio = 0.0
         self._hay_trabajo.set()
 
@@ -109,6 +116,7 @@ class ThingSpeak:
 
     # ------------------------------------------------ envío
     def _bucle(self) -> None:
+        """Envía la cola en orden; ante un fallo espera REINTENTO_S y vuelve a probar."""
         while True:
             self._hay_trabajo.wait(timeout=REINTENTO_S)
             self._hay_trabajo.clear()

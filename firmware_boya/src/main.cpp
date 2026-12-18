@@ -1,15 +1,40 @@
-// Firmware de la boya (opción C, híbrida).
-//
-// La boya solo adquiere: lee la IMU a frecuencia fija, guarda cada muestra en
-// la microSD y la envía por NRF24 a la estación. El procesamiento (fusión de
-// orientación, espectros, Hm0, Tp, θ) se hace en la app de Python.
-//
-// WiFi propio (punto de acceso) solo para mantenimiento: estado, descarga de
-// los CSV y actualización del firmware por OTA, sin abrir el casco.
-//
-// Por el puerto USB la boya habla el MISMO protocolo de líneas que la estación
-// (ver docs/protocolo.md), así que la app puede conectarse directo a la boya
-// en el banco de pruebas.
+/*
+ ******************************************************************************
+ * @file    main.cpp (boya)
+ * @author  Juan José Giraldo Arbeláez
+ * @brief   Adquisición, registro y transmisión de la boya de oleaje
+ ******************************************************************************
+ *
+ * DESCRIPCIÓN GENERAL
+ * La boya solo adquiere. Durante una ráfaga lee la IMU y el magnetómetro a
+ * frecuencia fija, marca el tiempo de cada muestra, la guarda en la microSD y la
+ * envía por radio a la estación. El procesamiento (orientación, espectros, Hm0,
+ * Tp y θ) se hace en la app de Python, donde se puede verificar con pruebas.
+ *
+ * PRINCIPIO DE DISEÑO: la microSD es el registro de referencia y la radio es la
+ * vista en vivo. Si falla cualquiera de las dos, la otra conserva la medición.
+ *
+ * ─── Conexiones (detalle en docs/conexiones.md) ─────────────────────────────
+ *  I2C    SDA 21, SCL 22   GY-91 (MPU-6500, 0x68) y GY-273 (QMC5883P, 0x2C)
+ *  VSPI   18, 19, 23, CS 5                microSD
+ *  HSPI   25, 26, 27, CSN 32, CE 33       NRF24L01+PA+LNA
+ *  3 hilos IO 4, SCLK 14, CE 13           reloj DS1302 (opcional)
+ *  USB    115200 baudios                  mismo protocolo que la estación
+ *
+ * ─── Estados ────────────────────────────────────────────────────────────────
+ *  En espera  envía un paquete de estado cada LATIDO_MS y atiende comandos
+ *  En ráfaga  toma una muestra cada 1/fs hasta cumplir la duración pedida
+ *
+ * ─── Cómo llegan los comandos ───────────────────────────────────────────────
+ *  PC ──USB──► estación ──ACK del NRF24──► boya. La boya transmite y la
+ *  estación contesta dentro del acuse de recibo, así la boya nunca tiene que
+ *  pasar a modo de recepción. También se aceptan por el USB de la boya.
+ *
+ * ─── WiFi de mantenimiento ──────────────────────────────────────────────────
+ *  Red propia (BOYA-01) con una página para ver el estado y descargar los CSV,
+ *  y carga del firmware por OTA, todo sin abrir el casco.
+ ******************************************************************************
+ */
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -39,8 +64,11 @@ static WebServer web(80);
 static Preferences prefs;
 
 // ---------------------------------------------------------------- Estado
+// Qué módulos respondieron al arrancar. Si uno falla, la boya sigue con los demás.
 static bool sdOk = false, rtcOk = false, radioOk = false;
 static uint32_t fallasRadio = 0;  // envíos sin acuse (sin estación o radio fallando)
+// Ráfaga. fsHz y numRafaga se guardan en la memoria no volátil (NVS), así que
+// sobreviven a un reinicio y los archivos no se sobrescriben.
 static uint8_t fsHz = FS_HZ_DEFECTO;
 static uint16_t numRafaga = 0;
 static bool enRafaga = false;
@@ -49,9 +77,12 @@ static uint32_t t0RafagaMs = 0;
 static uint32_t proxMuestraUs = 0;
 static uint32_t ultimoFlushMs = 0;
 static File archivo;
+// Radio y comandos. seqRadio aumenta en cada paquete: la estación cuenta los
+// saltos para saber cuántos se perdieron.
 static uint16_t seqRadio = 0;
 static uint8_t ultimoCmd = 0;
 static bool cmdRechazado = false;
+// WiFi de mantenimiento y paquete de estado.
 static bool wifiActivo = false;
 static uint32_t wifiHastaMs = 0;
 static uint32_t ultimoLatidoMs = 0;
@@ -59,12 +90,14 @@ static bool forzarLatido = false;
 static String lineaSerie;
 
 // ---------------------------------------------------------------- Utilidades
+// Hora Unix del DS1302 en segundos; 0 si no hay reloj o su hora no es válida.
 static uint32_t horaUnix() {
   if (!rtcOk) return 0;
   RtcDateTime ahora = rtc.GetDateTime();
   return ahora.IsValid() ? ahora.Unix32Time() : 0;
 }
 
+// Voltaje de la batería en mV; 0 si no hay divisor resistivo (PIN_VBAT = -1).
 static uint16_t leerVbatMv() {
 #if PIN_VBAT >= 0
   return (uint16_t)(analogReadMilliVolts(PIN_VBAT) * FACTOR_DIVISOR_VBAT);
@@ -73,6 +106,7 @@ static uint16_t leerVbatMv() {
 #endif
 }
 
+// Resume el estado de la boya en un byte (BanderaEstado, en protocolo.h).
 static uint8_t banderas() {
   uint8_t b = 0;
   if (imu.ok()) b |= EST_IMU_OK;
@@ -86,6 +120,7 @@ static uint8_t banderas() {
   return b;
 }
 
+// Mensaje de diagnóstico para el registro de la app: línea "I,texto".
 static void info(const String &texto) {
   Serial.print("I,");
   Serial.println(texto);
@@ -128,7 +163,6 @@ static void describirSd() {
 // 0x68 (MPU-9250 o MPU-6500), 0x76 o 0x77 (BMP280) y 0x0C (AK8963, solo después
 // de activar el bypass en imu.iniciar()). El GY-91 de la boya 1 trae MPU-6500 [DATO];
 // el GY-273 (QMC5883P) responde en 0x2C.
-
 static void escanearI2C() {
   String s = "I2C:";
   for (uint8_t dir = 1; dir < 127; dir++) {
@@ -180,6 +214,7 @@ static void aplicarComando(const Comando &c) {
 }
 
 // Envía por radio y, si la estación devolvió un comando en el ACK, lo aplica.
+// Devuelve true si la estación confirmó la recepción.
 static bool enviarRadio(const void *datos, uint8_t largo) {
   if (!radioOk) return false;
   // No se usa radio.write(): en RF24 1.6.2, si el NRF24 nunca termina el envío
@@ -205,6 +240,7 @@ static bool enviarRadio(const void *datos, uint8_t largo) {
 }
 
 // ---------------------------------------------------------------- Estado / latido
+// Envía el paquete de estado por radio y la misma información por USB (línea E).
 static void enviarEstado() {
   PaqueteEstado e{};
   e.tipo = PAQ_ESTADO;
@@ -222,6 +258,8 @@ static void enviarEstado() {
 }
 
 // ---------------------------------------------------------------- Ráfagas
+// Abre el archivo RNNNNN.csv y arranca el muestreo. La primera línea del archivo
+// guarda las escalas y los sensores, para poder procesarlo sin otra información.
 static void iniciarRafaga(uint32_t segundos) {
   numRafaga++;
   prefs.putUShort("rafaga", numRafaga);
@@ -248,6 +286,7 @@ static void iniciarRafaga(uint32_t segundos) {
   info(String("ráfaga ") + numRafaga + " iniciada, " + segundos + " s a " + fsHz + " Hz");
 }
 
+// Cierra el archivo y pide un estado inmediato: con él la app sabe que terminó.
 static void detenerRafaga() {
   if (!enRafaga) return;
   enRafaga = false;
@@ -256,6 +295,8 @@ static void detenerRafaga() {
   forzarLatido = true;
 }
 
+// Una muestra completa: leer sensores, guardar en la microSD, enviar por radio y
+// repetir por USB. Se guarda antes de enviar para no depender del enlace.
 static void tomarMuestra() {
   LecturaImu l;
   if (!imu.leer(l)) return;
@@ -265,6 +306,7 @@ static void tomarMuestra() {
   if (archivo) {
     archivo.printf("%lu,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", (unsigned long)t, l.acc[0], l.acc[1], l.acc[2],
                    l.gir[0], l.gir[1], l.gir[2], l.mag[0], l.mag[1], l.mag[2]);
+    // flush() cada segundo: si se corta la energía se pierde 1 s de datos como máximo.
     if (millis() - ultimoFlushMs > 1000) { archivo.flush(); ultimoFlushMs = millis(); }
   }
 
@@ -283,6 +325,7 @@ static void tomarMuestra() {
 }
 
 // ---------------------------------------------------------------- WiFi de mantenimiento
+// Página principal (http://192.168.4.1): estado de los módulos y enlace a los archivos.
 static void paginaEstado() {
   String h = "<html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
              "<title>Boya</title></head><body style='font-family:sans-serif'>";
@@ -297,6 +340,7 @@ static void paginaEstado() {
   web.send(200, "text/html", h);
 }
 
+// Lista de archivos de la raíz de la microSD, cada uno con su enlace de descarga.
 static void paginaArchivos() {
   if (!sdOk) { web.send(500, "text/plain", "microSD no disponible"); return; }
   String h = "<html><head><meta charset='utf-8'></head><body style='font-family:sans-serif'><h2>Archivos</h2><ul>";
@@ -313,6 +357,7 @@ static void paginaArchivos() {
   web.send(200, "text/html", h);
 }
 
+// Envía un archivo. Rechaza rutas con ".." y el archivo de la ráfaga en curso.
 static void descargar() {
   String n = web.arg("f");
   if (!sdOk || n.indexOf("..") >= 0 || !SD.exists(n)) { web.send(404, "text/plain", "no existe"); return; }
@@ -322,6 +367,7 @@ static void descargar() {
   f.close();
 }
 
+// Enciende la red BOYA-01 o, si ya está activa, renueva el tiempo de apagado.
 static void activarWifi(uint32_t minutos) {
   wifiHastaMs = millis() + minutos * 60000UL;
   if (wifiActivo) return;
@@ -333,6 +379,7 @@ static void activarWifi(uint32_t minutos) {
   info(String("WiFi de mantenimiento activo en ") + WiFi.softAPIP().toString());
 }
 
+// Apaga la red para ahorrar batería.
 static void apagarWifi() {
   if (!wifiActivo) return;
   ArduinoOTA.end();
@@ -366,6 +413,8 @@ static void leerSerie() {
 }
 
 // ---------------------------------------------------------------- setup / loop
+// Arranque: cada módulo se inicia por separado e informa su resultado por USB.
+// Esas líneas son el autodiagnóstico que se revisa en el banco de pruebas.
 void setup() {
   Serial.begin(115200);
   delay(200);
@@ -386,11 +435,13 @@ void setup() {
   if (!imu.magOk() && !magExt.ok()) info("ATENCION: sin magnetometro, no hay direccion");
   escanearI2C();
 
+  // microSD en el bus VSPI
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOk = SD.begin(PIN_SD_CS, SPI);
   info(String("microSD ") + (sdOk ? "OK" : "FALLA"));
   if (sdOk) describirSd();
 
+  // Reloj DS1302 (opcional)
   rtc.Begin();
   if (rtc.GetIsWriteProtected()) rtc.SetIsWriteProtected(false);
   rtcOk = detectarRtc();
@@ -401,6 +452,8 @@ void setup() {
     info("reloj: DS1302 no detectado");
   }
 
+  // NRF24 en el bus HSPI, separado de la microSD: muchos módulos microSD no sueltan
+  // la línea MISO y estropearían las lecturas de la radio.
   spiNrf.begin(PIN_NRF_SCK, PIN_NRF_MISO, PIN_NRF_MOSI, PIN_NRF_CSN);
   radioOk = radio.begin(&spiNrf) && radio.isChipConnected();
   if (radioOk) {
@@ -425,12 +478,16 @@ void setup() {
   activarWifi(WIFI_MIN_AL_ENCENDER);
 }
 
+// Ciclo principal, sin delay(): el instante de cada muestra lo fija micros().
 void loop() {
   leerSerie();
 
   if (enRafaga) {
     if (millis() - t0RafagaMs >= duracionRafagaMs) {
       detenerRafaga();
+    // La próxima muestra se programa sumando el periodo al instante previsto, no al
+    // actual: así un retraso puntual no se acumula. La resta con signo sigue siendo
+    // correcta cuando micros() da la vuelta (cada ~71 min).
     } else if ((int32_t)(micros() - proxMuestraUs) >= 0) {
       proxMuestraUs += 1000000UL / fsHz;
       tomarMuestra();
@@ -448,6 +505,7 @@ void loop() {
   if (wifiActivo) {
     web.handleClient();
     ArduinoOTA.handle();
+    // No se apaga mientras haya alguien conectado (p. ej. una descarga en curso).
     bool hayClientes = WiFi.softAPgetStationNum() > 0;
     if (!hayClientes && (int32_t)(millis() - wifiHastaMs) >= 0) apagarWifi();
   }
