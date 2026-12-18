@@ -69,7 +69,7 @@ class Config:
         ruta = self.ruta_calibracion
         cal = Calibracion(declinacion_deg=self.declinacion_deg)
         if ruta.exists():
-            d = json.loads(ruta.read_text())
+            d = json.loads(ruta.read_text(encoding="utf-8"))
             cal.sesgo_acc = np.array(d.get("sesgo_acc", [0, 0, 0]), float)
             cal.sesgo_gir = np.array(d.get("sesgo_gir", [0, 0, 0]), float)
             cal.hierro_duro = np.array(d.get("hierro_duro", [0, 0, 0]), float)
@@ -83,7 +83,7 @@ def cargar(ruta: Path | None = None) -> Config:
         ruta = RAIZ_APP / "config.toml"
         if not ruta.exists():
             ruta = RAIZ_APP / "config.ejemplo.toml"
-    d = tomllib.loads(Path(ruta).read_text())
+    d = tomllib.loads(Path(ruta).read_text(encoding="utf-8"))
     c = Config()
     c.ruta = Path(ruta)
     con, mue, pro, ale, ts, web = (d.get(k, {}) for k in
@@ -121,7 +121,7 @@ def _toml(x) -> str:
 def guardar_valores(ruta: Path, seccion: str, valores: dict) -> None:
     """Reescribe solo las claves dadas de [seccion] en config.toml y conserva el resto
     (comentarios y otras claves). Las que faltan se agregan a la sección (o se crea)."""
-    lineas = Path(ruta).read_text().splitlines()
+    lineas = Path(ruta).read_text(encoding="utf-8").splitlines()
     actual, fin, hechas = None, None, set()
     for i, linea in enumerate(lineas):
         m = re.match(r"\s*\[([^\]]+)\]", linea)
@@ -142,7 +142,7 @@ def guardar_valores(ruta: Path, seccion: str, valores: dict) -> None:
             lineas += ["", f"[{seccion}]"]
             fin = len(lineas)
         lineas[fin:fin] = faltan
-    Path(ruta).write_text("\n".join(lineas) + "\n")
+    Path(ruta).write_text("\n".join(lineas) + "\n", encoding="utf-8")
 
 
 def guardar_umbrales(ruta: Path, h1: float, h2: float) -> None:

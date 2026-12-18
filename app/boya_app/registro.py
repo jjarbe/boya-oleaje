@@ -23,7 +23,7 @@ def guardar_rafaga(carpeta: Path, numero: int, fs: int, datos: np.ndarray, extra
     """Guarda las cuentas crudas (N x 10, con t_ms) y devuelve la ruta del CSV."""
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / f"PC_R{numero:05d}_{time.strftime('%Y%m%d_%H%M%S')}.csv"
-    with ruta.open("w", newline="") as f:
+    with ruta.open("w", newline="", encoding="utf-8") as f:
         f.write(f"# origen=pc,fs_hz={fs},rafaga={numero}{',' + extra if extra else ''}\n")
         w = csv.writer(f)
         w.writerow(COLUMNAS)
@@ -35,7 +35,7 @@ def leer_rafaga(ruta: Path) -> tuple[dict, np.ndarray]:
     """Lee un CSV de ráfaga (del PC o de la microSD). Devuelve (metadatos, datos N x 10)."""
     meta: dict = {}
     filas = []
-    with Path(ruta).open() as f:
+    with Path(ruta).open(encoding="utf-8") as f:
         for linea in f:
             linea = linea.strip()
             if not linea:
@@ -72,12 +72,12 @@ def anotar_resultado(carpeta: Path, fila: dict) -> None:
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / "resultados.csv"
     if ruta.exists():
-        with ruta.open(newline="") as f:
+        with ruta.open(newline="", encoding="utf-8") as f:
             encabezado = next(csv.reader(f), [])
         if encabezado != list(fila):  # cambiaron las columnas: se aparta el archivo viejo
             ruta.rename(carpeta / f"resultados_hasta_{time.strftime('%Y%m%d_%H%M%S')}.csv")
     nuevo = not ruta.exists()
-    with ruta.open("a", newline="") as f:
+    with ruta.open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(fila))
         if nuevo:
             w.writeheader()
@@ -86,6 +86,6 @@ def anotar_resultado(carpeta: Path, fila: dict) -> None:
 
 def guardar_calibracion(ruta: Path, cambios: dict) -> None:
     """Actualiza las claves dadas de calibracion.json y conserva las demás."""
-    d = json.loads(ruta.read_text()) if ruta.exists() else {}
+    d = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
     d.update(cambios)
-    ruta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    ruta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from boya_app import protocolo as p
 
-H = (Path(__file__).resolve().parents[2] / "comun" / "protocolo" / "protocolo.h").read_text()
+H = (Path(__file__).resolve().parents[2] / "comun" / "protocolo" / "protocolo.h").read_text(encoding="utf-8")
 
 
 def _valor_c(nombre: str) -> int:
@@ -62,7 +62,7 @@ def test_ajustes_de_la_estacion():
 
 
 def test_limites_iguales_al_firmware():
-    cfg = (Path(__file__).resolve().parents[2] / "firmware_estacion" / "include" / "config.h").read_text()
+    cfg = (Path(__file__).resolve().parents[2] / "firmware_estacion" / "include" / "config.h").read_text(encoding="utf-8")
     for nombre in ("TONO_MIN_HZ", "TONO_MAX_HZ", "PITIDO_MIN_MS", "PITIDO_MAX_MS", "CADA_MIN_MS", "CADA_MAX_MS",
                    "NIVEL_PRUEBA_MAX_S"):
         assert int(re.search(rf"#define {nombre}\s+(\d+)", cfg).group(1)) == getattr(p, nombre), nombre

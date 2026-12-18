@@ -505,7 +505,7 @@ def construir(sis: Sistema) -> None:
                                 dps = np.degrees(c.sesgo_gir)
                                 origen = ""
                                 if cfg.ruta_calibracion.exists():
-                                    origen = json.loads(cfg.ruta_calibracion.read_text()).get("sesgo_gir_origen", "")
+                                    origen = json.loads(cfg.ruta_calibracion.read_text(encoding="utf-8")).get("sesgo_gir_origen", "")
                                 lbl_sesgo.text = (f"Actual: x {dps[0]:.3f}, y {dps[1]:.3f}, z {dps[2]:.3f} °/s\n"
                                                   + (origen or "sin medir (se usa 0)"))
 

@@ -79,7 +79,7 @@ class ThingSpeak:
         """Recupera la cola que quedó de la sesión anterior."""
         if self.ruta and self.ruta.exists():
             try:
-                return json.loads(self.ruta.read_text())
+                return json.loads(self.ruta.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 log.exception("No se pudo leer la cola de ThingSpeak")
         return []
@@ -87,7 +87,7 @@ class ThingSpeak:
     def _guardar(self) -> None:
         if self.ruta:
             self.ruta.parent.mkdir(parents=True, exist_ok=True)
-            self.ruta.write_text(json.dumps(self.pendientes))
+            self.ruta.write_text(json.dumps(self.pendientes), encoding="utf-8")
 
     def publicar(self, campos: dict[int, float]) -> None:
         """Encola un resultado con su hora; el hilo lo envía cuando pueda."""

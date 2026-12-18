@@ -41,7 +41,7 @@ def test_guardar_calibracion_conserva_otras_claves(tmp_path):
     ruta = tmp_path / "calibracion.json"
     ruta.write_text(json.dumps({"hierro_duro": [1, 2, 3]}))
     guardar_calibracion(ruta, {"sesgo_gir": [0.1, 0.2, 0.3]})
-    d = json.loads(ruta.read_text())
+    d = json.loads(ruta.read_text(encoding="utf-8"))
     assert d == {"hierro_duro": [1, 2, 3], "sesgo_gir": [0.1, 0.2, 0.3]}
 
 
@@ -49,7 +49,7 @@ def test_resultados_csv_con_columnas_nuevas_aparta_el_viejo(tmp_path):
     from boya_app.registro import anotar_resultado
     anotar_resultado(tmp_path, {"a": 1, "b": 2})
     anotar_resultado(tmp_path, {"a": 1, "b": 2, "c": 3})
-    assert (tmp_path / "resultados.csv").read_text().splitlines()[0] == "a,b,c"
+    assert (tmp_path / "resultados.csv").read_text(encoding="utf-8").splitlines()[0] == "a,b,c"
     assert len(list(tmp_path.glob("resultados_hasta_*.csv"))) == 1
 
 
@@ -85,12 +85,12 @@ def test_umbrales_se_guardan_y_recalculan_el_nivel(tmp_path):
     sis.est.resultados.insert(0, Resultado(3, "", oleaje, 0.0, True, "x.csv", 0))
     assert sis.fijar_umbrales(0.10, 0.20) == 2
     assert sis.est.nivel == 2
-    d = tomllib.loads(ruta.read_text())
+    d = tomllib.loads(ruta.read_text(encoding="utf-8"))
     assert d["alerta"] == {"h1": 0.1, "h2": 0.2}
-    assert "[thingspeak]" in ruta.read_text()  # el resto del archivo sigue igual
+    assert "[thingspeak]" in ruta.read_text(encoding="utf-8")  # el resto del archivo sigue igual
     assert sis.fijar_umbrales(0.05, 0.12) == 3
     assert sis.fijar_umbrales(math.nan, math.nan) == 0
-    assert math.isnan(tomllib.loads(ruta.read_text())["alerta"]["h1"])
+    assert math.isnan(tomllib.loads(ruta.read_text(encoding="utf-8"))["alerta"]["h1"])
     for malos in [(0.2, 0.1), (0, 0.1), (0.1, math.nan), (0.1, 9)]:
         with pytest.raises(ValueError):
             sis.fijar_umbrales(*malos)
@@ -101,7 +101,7 @@ def test_guardar_umbrales_agrega_la_seccion_si_falta(tmp_path):
     ruta = tmp_path / "config.toml"
     ruta.write_text('[conexion]\npuerto = "/dev/ttyUSB0"\n')
     config.guardar_umbrales(ruta, 0.1, 0.25)
-    d = tomllib.loads(ruta.read_text())
+    d = tomllib.loads(ruta.read_text(encoding="utf-8"))
     assert d["alerta"] == {"h1": 0.1, "h2": 0.25} and d["conexion"]["puerto"] == "/dev/ttyUSB0"
 
 
@@ -131,6 +131,6 @@ def test_configurar_thingspeak_guarda_en_config(tmp_path):
     with pytest.raises(ValueError, match="letras y números"):
         sis.configurar_thingspeak("ABC-123", True)
     sis.configurar_thingspeak(" ABC 1 23 ", True, "987654")
-    ts = tomllib.loads(ruta.read_text())["thingspeak"]
+    ts = tomllib.loads(ruta.read_text(encoding="utf-8"))["thingspeak"]
     assert ts["activo"] is True and ts["clave_escritura"] == "ABC123" and ts["canal"] == "987654"
     assert sis.nube.activo and sis.nube.enlace_canal.endswith("/987654")
