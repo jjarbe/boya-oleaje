@@ -10,7 +10,6 @@ actualiza aquí en el mismo commit.
 - **PAE** (Práctica Académica Especial, investigación): "Desarrollo de un equipo de monitoreo costero para medición de variables hidrodinámicas y diagnóstico de equipos". Profesor: Juan David Osorio Cano, grupo OCEÁNICOS. 16 semanas, 144 h, 3 créditos.
   - Tres frentes: (1) **boya direccional** (prioridad, este repositorio), (2) diagnóstico del AQUAlogger 520, (3) aportes a la sonda BlueLog.
   - Objetivo: medir **altura, periodo y dirección del oleaje** con una boya digital de bajo costo, validada en el canal de oleaje del laboratorio.
-- **Instrumentación Virtual** (profesor Rodrigo Acuña), proyecto final con Jhoan Sebastian Murillo sobre el mismo sistema. Requisito del curso: al menos un sensor, un actuador controlado por el sensor y **monitoreo remoto por internet**. Calificación de la entrega final: funcionamiento en sitio 50, monitoreo remoto 20, sustentación 10.
 
 ## Reglas de trabajo (obligatorias)
 
@@ -45,10 +44,6 @@ Boya (ESP32 38 pines) ── NRF24 ──► Estación (ESP32 38 pines) ── U
 - **Comandos a la boya:** van del PC a la estación por USB y de ahí en el acuse (ACK payload) del NRF24. La boya los valida, los aplica y confirma el id en su paquete de estado.
 - **Falla segura:** la estación pasa a nivel 0 si deja de recibir paquetes de la boya o niveles del PC (timeouts en su config.h).
 - **Nivel de alerta:** 0 sin datos o sin umbrales, 1 verde, 2 amarillo, 3 rojo. Umbrales H1 y H2 sobre Hm0, por definir con las pruebas del canal.
-
-Documentos de diseño (Claude Docs):
-- [App web de control: flujo de trabajo y esquemático](https://claude.ai/artifact/DSDvBzPCdbumqKRds7XusR)
-- [Boya direccional: hardware y arquitectura de datos](https://claude.ai/artifact/T8JjAF4b8oSUeRZz6dJ7tX)
 
 ## Hardware (lista de compras del 2026-12-04, tienda I+D Electrónicas, Medellín)
 
@@ -217,11 +212,12 @@ Supuestos e incertidumbres:
 - Si el DS1302 trae pila; si el TARUSD-CN-03 funciona a 3,3 V.
 - ¿Conviene hacer la fusión de orientación en la boya? Depende de si fs basta para Madgwick en el PC; se decide con los datos del banco.
 - Divisor para medir la batería: no está comprado.
-- Fechas de entrega del PAE y de Instrumentación Virtual.
+- Fecha de entrega del PAE.
 
 ## Git
 
 - Rama `main` estable; una rama por tarea (`banco-boya`, `enlace-nrf24`…) y merge cuando funcione.
 - Mensajes de commit en español, en imperativo: "Agrega lectura del DS1302".
 - Etiqueta por hito (`git tag -a v0.2.0 -m "…"`) y una entrada en CHANGELOG.md.
+- **El repositorio es público** (2026-12-18): antes de cada push, revisar que no vayan claves, datos personales ni rutas locales.
 - Nunca subir `app/config.toml` (claves). Sí se versiona `app/calibracion.json`.
