@@ -20,8 +20,7 @@
   <a href="#-empezar-en-5-minutos-sin-hardware">Empezar</a> ·
   <a href="docs/instalacion.md">Instalación completa</a> ·
   <a href="docs/conexiones.md">Conexiones</a> ·
-  <a href="docs/procesamiento.md">Procesamiento</a> ·
-  <a href="docs/ensayos.md">Ensayos</a>
+  <a href="docs/procesamiento.md">Procesamiento</a>
 </p>
 
 ---
@@ -48,7 +47,7 @@ El principio de diseño es que **la boya solo adquiere y el computador procesa**
 2. La **boya** muestrea a frecuencia fija, guarda en la microSD y transmite cada muestra.
 3. La **estación** recibe por radio y reenvía al PC por USB.
 4. La **app** calcula Hm0, Tp, θ y las olas una por una, y guarda los CSV.
-5. La app envía el **nivel de alerta** a la estación y publica en **ThingSpeak**.
+5. La app envía el **nivel de alerta** a la estación y publica en **ThingSpeak** ([canal público](https://thingspeak.com/channels/3623535)).
 
 Las razones de cada decisión están en [docs/arquitectura.md](docs/arquitectura.md).
 
@@ -56,7 +55,7 @@ Las razones de cada decisión están en [docs/arquitectura.md](docs/arquitectura
 
 ## 🖥️ La app
 
-<p align="center"><img src="docs/img/app_rafagas.png" alt="Sección Ráfagas de la app con las mediciones del canal" width="90%"/></p>
+<p align="center"><img src="docs/img/app_rafagas.png" alt="Sección Ráfagas de la app" width="90%"/></p>
 
 Se abre en el navegador del PC o de un celular en la misma red.
 
@@ -90,25 +89,6 @@ Los ángulos y tonos de la tabla son los calibrados en nuestra estación; se cam
 - **Cola de publicación en disco:** sin internet, los resultados esperan y se suben después con su hora original.
 - **Protocolo con una sola definición:** los dos firmwares incluyen el mismo [`protocolo.h`](comun/protocolo/protocolo.h) y una prueba comprueba que la app coincide.
 - **Simulador incluido:** la app completa funciona sin hardware, con una ola de parámetros conocidos.
-
----
-
-## 📊 Resultados
-
-Ensayos del 17 de diciembre de 2026, a 25 Hz y con banda de 0,2 a 2,0 Hz:
-
-| Ensayo | Referencia | Medido |
-|:---|:---|:---|
-| Boya quieta, 600 s | 0 | 2,5 mm de altura aparente (ruido) |
-| Movimiento vertical a mano, ciclo de 3 s | 20 cm · 3 s | 20,3 cm · 2,96 s |
-| Movimiento vertical a mano, ciclo de 2 s | 20 cm · 2 s | 22,4 cm · 2,19 s |
-| Canal de oleaje, ráfaga 34 | — | 17,4 cm · 2,65 s |
-| Canal de oleaje, ráfaga 35 | 22 cm | 22,8 cm · 1,84 s |
-| Radio, 10 ráfagas en laboratorio y canal | 18 000 muestras | 0 perdidas |
-
-<p align="center"><img src="docs/img/canal_series.png" alt="Elevación medida en el canal de oleaje" width="80%"/></p>
-
-El método, las condiciones y las limitaciones de cada ensayo están en [docs/ensayos.md](docs/ensayos.md). Las ráfagas del canal se publicaron en el [canal público de ThingSpeak](https://thingspeak.com/channels/3623535).
 
 ---
 
@@ -219,22 +199,7 @@ boya-oleaje/
 | [conexiones.md](docs/conexiones.md) | Cableado, alimentación y orden de montaje |
 | [protocolo.md](docs/protocolo.md) | Paquetes de radio, líneas USB, campos de ThingSpeak y formato CSV |
 | [procesamiento.md](docs/procesamiento.md) | Ecuaciones, supuestos e incertidumbres |
-| [ensayos.md](docs/ensayos.md) | Pruebas de laboratorio y de canal |
 | [CHANGELOG.md](CHANGELOG.md) | Historial de versiones |
-
----
-
-## 🧭 Estado del proyecto
-
-| Función | Estado |
-|:---|:---|
-| Adquisición, microSD, radio y estación | ✅ Probado en laboratorio y canal |
-| Altura y periodo | ✅ Comparados con referencias conocidas |
-| Banderín, buzzer y umbrales | ✅ Probado |
-| WiFi de mantenimiento y carga OTA | ✅ Probado |
-| Monitoreo remoto en ThingSpeak | ✅ Publicando |
-| Dirección | 🔄 Calculada y verificada con oleaje sintético; sigue alinear y calibrar el GY-273 y validarla en el canal |
-| Posición GNSS y medición de batería | 📌 Pines reservados para una versión futura |
 
 ---
 

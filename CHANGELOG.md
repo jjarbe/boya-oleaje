@@ -21,7 +21,7 @@ Reúne los hitos de banco de pruebas, enlace de radio y altura y periodo.
 - Los archivos se leen y escriben siempre en UTF-8, también en Windows.
 
 **Documentación**
-- README, guía de instalación, procesamiento, ensayos y comentarios en todo el código.
+- README, guía de instalación, procesamiento y comentarios en todo el código.
 
 **Limitación conocida:** la dirección está verificada con oleaje sintético, pero falta alinear y calibrar el GY-273 para validarla con la boya real.
 

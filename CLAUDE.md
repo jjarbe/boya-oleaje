@@ -76,7 +76,7 @@ comun/protocolo/protocolo.h   paquetes NRF24 (boya ⇄ estación); fuente única
 firmware_boya/                PlatformIO; include/config.h, src/main.cpp, src/imu_mpu9250.*
 firmware_estacion/            PlatformIO; include/config.h, src/main.cpp
 app/                          Python: boya_app/ (sistema, procesamiento, ui, simulador…), tests/
-docs/                         instalacion.md, arquitectura.md, conexiones.md, protocolo.md, procesamiento.md, ensayos.md, img/
+docs/                         instalacion.md, arquitectura.md, conexiones.md, protocolo.md, procesamiento.md, img/
 ```
 
 ## Versiones fijadas (no cambiarlas sin probar)
@@ -179,9 +179,9 @@ Supuestos e incertidumbres:
   - Flota (prueba de burbujas sin fugas). Autonomía sin medir.
   - Servo por umbrales con la app (H1 = 0,05, H2 = 0,20 m solo de prueba, ráfagas de 60 s): verde 0,000 m, amarillo 0,099 m, rojo 0,213 m; la estación aplicó 1, 2 y 3. Ráfagas de 60 s dan Hm0 inestable (resolución 0,1 Hz): en el canal usar 180–300 s.
 - **ThingSpeak (2026-12-17):** publica bien; el canal 3623535 tiene las ráfagas 33, 34, 35 y 36 (la clave ya es válida).
-- **Canal de oleaje (2026-12-17):** ráfagas 30 a 35. Solo acelerómetro y giróscopo, con sesgo del giro de R30: R34 H media 17,4 cm, T 2,65 s; R35 22,8 cm, T 1,84 s (referencia 22 cm). R30 agua quieta; R31–R33 ajustes a mano. Detalle en `docs/ensayos.md`.
+- **Canal de oleaje (2026-12-17):** ráfagas 30 a 35. Solo acelerómetro y giróscopo, con sesgo del giro de R30: R34 H media 17,4 cm, T 2,65 s; R35 22,8 cm, T 1,84 s (referencia 22 cm). R30 agua quieta; R31–R33 ajustes a mano. Los resultados van en los documentos del PAE, no en el README ni en `docs/` (2026-12-18).
 - **Dirección sin validar:** en el canal la app dio 331° en R34 y 52° en R35, que deberían coincidir en un canal recto. La app aplica los ejes del AK8963 al QMC5883P; al probar otras orientaciones del módulo θ cambia mucho, así que hay que conocer el montaje real del GY-273.
-- **Documentación (2026-12-18):** README, `docs/instalacion.md`, `docs/procesamiento.md`, `docs/ensayos.md` y comentarios en todo el código. La instalación se probó desde un clon limpio en Linux; en Windows no se ha probado.
+- **Documentación (2026-12-18):** README, `docs/instalacion.md`, `docs/procesamiento.md` y comentarios en todo el código. La instalación se probó desde un clon limpio en Linux; en Windows no se ha probado.
 
 ### Pendientes inmediatos (al retomar)
 1. Paso 7: hecho en banco. Queda medir la autonomía (horas con la celda llena) y repetir la prueba de apagado con la boya cerrada.
