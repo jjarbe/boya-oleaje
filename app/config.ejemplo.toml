@@ -1,5 +1,5 @@
 # Copiar a config.toml y ajustar. config.toml NO se sube al repositorio (claves).
-# [PROVISIONAL] = falta un dato para fijarlo (ver CLAUDE.md, preguntas abiertas).
+# [PROVISIONAL] = falta un dato para fijarlo.
 
 [conexion]
 puerto = "auto"           # "auto" = primer /dev/ttyUSB* (sigue a la estación si cambia de nombre); o fijo: "/dev/ttyUSB0", "COM3"
